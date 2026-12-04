@@ -13,11 +13,21 @@ const WHATSAPP_URL = buildContactWhatsAppUrl('Hola, vi su página web y quiero a
 
 const NAV_LINKS = [
   { label: 'Catálogo', href: '/catalogo' },
+  { label: 'Colores', href: '/#colores', hash: true },
   { label: 'Destacados', href: '/destacados' },
   { label: 'Cómo comprar', href: '/como-funciona' },
   { label: 'Sucursales', href: '/sucursales' },
   { label: 'Blog', href: '/blog' },
 ];
+
+// Los enlaces a una sección de la landing (/#colores) usan Link: NavLink los
+// marcaría como página actual en "/" porque ignora el hash.
+const navLinkClass = (base, link) => (link.hash ? base : ({ isActive }) => `${base}${isActive ? ' is-active' : ''}`);
+
+function NavItem({ link, ...props }) {
+  const Component = link.hash ? Link : NavLink;
+  return <Component to={link.href} {...props}>{link.label}</Component>;
+}
 
 export default function PublicSiteHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -61,13 +71,11 @@ export default function PublicSiteHeader() {
 
         <div className="hidden lg:flex items-center gap-0.5">
           {NAV_LINKS.map((link) => (
-            <NavLink
+            <NavItem
               key={link.label}
-              to={link.href}
-              className={({ isActive }) => `lp-nav-link px-3 py-2 whitespace-nowrap text-xs${isActive ? ' is-active' : ''}`}
-            >
-              {link.label}
-            </NavLink>
+              link={link}
+              className={navLinkClass('lp-nav-link px-3 py-2 whitespace-nowrap text-xs', link)}
+            />
           ))}
           <Button
             variant="outline"
@@ -105,14 +113,12 @@ export default function PublicSiteHeader() {
         style={{ borderColor: C.borderSoft }}
       >
         {NAV_LINKS.map((link) => (
-          <NavLink
+          <NavItem
             key={link.label}
-            to={link.href}
+            link={link}
             onClick={closeMenu}
-            className={({ isActive }) => `lp-mobile-nav-link text-left px-4 py-3 rounded-xl text-sm font-black transition-all hover:bg-purple-50${isActive ? ' is-active' : ''}`}
-          >
-            {link.label}
-          </NavLink>
+            className={navLinkClass('lp-mobile-nav-link text-left px-4 py-3 rounded-xl text-sm font-black transition-all hover:bg-purple-50', link)}
+          />
         ))}
         <Button
           variant="primary"

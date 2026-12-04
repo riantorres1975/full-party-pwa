@@ -18,6 +18,7 @@ import GaleriaCard from '../components/landing/GaleriaCard';
 import BrandCard from '../components/landing/BrandCard';
 import CatalogQuickLinks from '../components/landing/CatalogQuickLinks';
 import LatexFeature from '../components/LatexFeature';
+import ColoresGlomex from '../components/landing/ColoresGlomex';
 import HeroPartyStage from '../components/landing/HeroPartyStage';
 import NovedadesPlaceholder from '../components/landing/NovedadesPlaceholder';
 import PublicSiteHeader from '../components/PublicSiteHeader';
@@ -419,6 +420,9 @@ export default function LandingPage() {
         <div className="site-page-container my-8 sm:my-12">
           <LatexFeature />
         </div>
+
+        {/* ══ CATÁLOGO DE COLORES ═════════════════════════ */}
+        <ColoresGlomex />
 
         {/* ══ NOVEDADES ═══════════════════════════════════ */}
         <Suspense fallback={<NovedadesPlaceholder />}>

@@ -14,6 +14,12 @@ Registro de tareas asignadas, decisiones y aprobaciones del dueño. Formato: ver
 | TAREA-006 | Arreglar `api/product-preview.js` (consulta `productos`, tabla eliminada) | Backend / Datos | propuesta |
 | TAREA-007 | Actualizar `INSTALACION.md` (hoy instala el esquema V1) | Tech Lead | propuesta |
 | TAREA-008 | Fuente de verdad del esquema: baseline, reparación del historial y archivo de SQL raíz | Backend / Datos | requiere aprobación del dueño |
+| TAREA-009 | Catálogo de colores: recorte de fotos y lista de colores | Tech Lead | integrado (commit "feat(landing): add Glomex color catalog") |
+| TAREA-010 | Catálogo de colores: sección #colores en la landing y redirección de "Explorar globos de látex" | Frontend Público | integrado (commit "feat(landing): add Glomex color catalog") |
+| TAREA-011 | Catálogo de colores: revisión UI/UX en móvil | UI/UX | integrado (commit "feat(landing): add Glomex color catalog") |
+| TAREA-012 | Catálogo de colores: pruebas contra la línea base | QA / Testing | integrado (commit "feat(landing): add Glomex color catalog") |
+| TAREA-013 | Catálogo de colores: ajustes de UI/UX aceptados de TAREA-011 | Frontend Público | integrado (commit "feat(landing): add Glomex color catalog") |
+| TAREA-014 | Catálogo de colores: lista de elegidos estilo carrito, con miniaturas | Frontend Público | integrado (commit "feat(landing): add Glomex color catalog") |
 
 ## Registro
 
@@ -50,3 +56,42 @@ Registro de tareas asignadas, decisiones y aprobaciones del dueño. Formato: ver
 - Verificado por el Tech Lead: `api/product-preview.js:164` consulta `/rest/v1/productos`, que `007` eliminó. `generar_folio()`, `set_updated_at()` y `check_order_rate_limit()` se alteran en migrations/ pero ningún SQL las crea. `INSTALACION.md` sigue indicando `supabase_setup.sql`.
 - Corrección: el reporte dice que CLAUDE.md/AGENTS.md apuntan a `supabase_setup.sql`; es falso desde d871fde.
 - Estado: aceptado. Derivó las TAREA-005 a 008.
+- 2026-12-04: el dueño aprobó la sección "Catálogo de colores" en la landing (#colores): 6 gamas (Estándar, Pastel, Retro, Chrome, Hazy, Trendy), botón para enviar los colores por WhatsApp, códigos cortos por color, uso de fotos Glomex (Full Party es distribuidor oficial en Uruapan) y redirigir "Explorar globos de látex" a #colores, porque /catalogo aún no está en uso. TAREA-008 queda en pausa.
+
+## 2026-12-04 · [TAREA-009] Catálogo de colores: fotos y datos
+- Pedido por: dueño
+- Archivos: public/colores/glomex/<gama>/*.webp (144 imágenes, 1.4 MB), src/data/coloresGlomex.js, scripts/crop-glomex-colors.py
+- Cambio: recorte automático de cada color a partir de las páginas del catálogo Glomex 2025 (`Desktop/fullparty-etiquetas/Catalogo Glomex Globo`). Cuadrícula de 2×4; se toma el bloque conectado más grande (la pirámide) y se pega sobre fondo blanco. 5 recortes llevan parches manuales (PATCHES en el script). Códigos ES/PA/RE/CH/TR/HZ-NN en orden del catálogo.
+- Conteo: Estándar 17, Pastel 12, Retro 31, Chrome 33, Trendy 30, Hazy 21 = 144.
+- Pruebas: verificación por script (144 códigos únicos, ninguna imagen faltante) y revisión visual de las 144 en hojas de contacto.
+- Observación: según la foto, algunos nombres del catálogo no parecen corresponder (Chrome Durazno se ve magenta, Chrome Fucsia rosa-café, Trendy Uva cristal rojo). Se conservan los nombres oficiales; el dueño debe confirmarlos.
+- Estado: listo; falta que el dueño valide los nombres
+- 2026-12-04: el dueño decidió dejar el enlace "Catálogo" del menú apuntando a /catalogo.
+
+## 2026-12-04 · [TAREA-011] Revisión UI/UX (decisiones del Tech Lead)
+- Pedido por: Tech Lead
+- Archivos: docs/agents/uiux.md
+- Aceptados para TAREA-013: (1) navegación anterior/siguiente en el diálogo, con botones y ←/→; se omite el swipe porque los botones bastan. (2) Conteo de colores en cada pestaña; si una búsqueda no encuentra nada en la gama activa, mostrar en qué otras gamas hay coincidencias; placeholder con un ejemplo real. (3) 2 columnas en móvil por debajo de 480px. (5) Subtítulo "Toca el + de cada color que necesites y mándanos tu lista por WhatsApp." (texto decidido por el Tech Lead; no afecta al negocio). (6) Lista abierta con máximo 28vh y cierre con Escape. (7) Toast por encima de la barra. (8) Botón "Compartir esta gama". (10) Reservar alto para el distintivo "Elegido". (13) Imagen con object-fit contain y padding.
+- Resuelto por el Tech Lead: (4) calidad de imagen. La fuente solo tiene unos 365 px por globo, así que exportar a 720 px no aporta. Se re-exportó con WebP calidad 90 (1.4 → 2.3 MB en total, unos 16 KB por foto).
+- Descartados o para después: (9) pestañas en una fila; (11) animación del diálogo; (12) se mantiene el subrayado de la pestaña activa porque es la señal que no depende del color.
+- Aclaración: la advertencia sobre LatexFeature no aplica; el dueño aprobó la redirección.
+- Nota: las capturas en test-results/ se borraron cuando QA corrió Playwright (la carpeta se limpia en cada corrida).
+- Estado: aceptado
+- 2026-12-04: el dueño confirmó que los 144 nombres son correctos, incluidos CH-26 Durazno, CH-27 Fucsia y TR-17 Uva cristal. Se dejan como en el catálogo Glomex.
+- 2026-12-04: el Tech Lead agregó tests/e2e/landing-colores.spec.js al script test:e2e:public, para que CI lo corra.
+
+## 2026-12-04 · [TAREA-013] Ajustes UI/UX (revisión del Tech Lead)
+- Pedido por: Tech Lead
+- Archivos: ColoresGlomex.jsx/.css, src/utils/coloresMensaje.js, tests/coloresMensaje.test.js, tests/e2e/landing-colores.spec.js
+- Pruebas (verificadas por el Tech Lead): `npm test` 164/164; build ok (LandingPage 61.29 kB); según el agente, E2E públicos 53 pasados y 1 omitido. Capturas revisadas en 390px (cuadrícula de 2 columnas, diálogo con "16 de 33").
+- Decisión: se acepta la franja de unos 30px reservada para el distintivo "Elegido".
+- Estado: aceptado. Pendiente: revisión del dueño en local antes del commit.
+- 2026-12-04: el dueño revisó en local y pidió que la lista de colores elegidos muestre la foto de cada color y se vea como un carrito, menos tosca (TAREA-014).
+
+## 2026-12-04 · [TAREA-014] Lista estilo carrito (revisión del Tech Lead)
+- Pedido por: dueño
+- Archivos: ColoresGlomex.jsx/.css, src/utils/coloresMensaje.js (agruparPorGama), tests/coloresMensaje.test.js, tests/e2e/landing-colores.spec.js
+- Pruebas (verificadas por el Tech Lead): `npm test` 165/165; build ok (LandingPage 64.20 kB). Capturas propias contra el servidor de desarrollo en 390×844 y 1280×800, sin errores de JS. Según el agente, E2E públicos 59 pasados y 1 omitido.
+- Decisiones: la pila muestra los colores más recientes; panel lateral en escritorio y bottom sheet en móvil. Se acepta la flecha "hacia arriba" en escritorio como detalle menor.
+- Estado: aceptado. Pendiente: revisión del dueño y commit.
+- 2026-12-04: el dueño revisó en local y aprobó el commit del catálogo de colores (TAREA-009 a 014).
