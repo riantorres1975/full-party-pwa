@@ -21,8 +21,10 @@ Registro de tareas asignadas, decisiones y aprobaciones del dueño. Formato: ver
 | TAREA-013 | Catálogo de colores: ajustes de UI/UX aceptados de TAREA-011 | Frontend Público | integrado (commit "feat(landing): add Glomex color catalog") |
 | TAREA-014 | Catálogo de colores: lista de elegidos estilo carrito, con miniaturas | Frontend Público | integrado (commit "feat(landing): add Glomex color catalog") |
 | TAREA-015 | CI: reactivar el workflow de GitHub Actions y corregir las 3 vulnerabilidades altas (react-router, ws) | Seguridad + DevOps | integrado (b295be8); CI en verde |
-| TAREA-016 | Encontrar el color por foto (comparar contra los 144 colores Glomex) | Por definir | plan presentado; espera fotos de muestra y respuestas del dueño |
+| TAREA-016 | Encontrar el color por foto (comparar contra los 144 colores Glomex) | Tech Lead | cerrada: no factible (2/11 aciertos) |
 | TAREA-017 | Vulnerabilidades en dependencias de desarrollo (22, vía lighthouse/puppeteer) | Seguridad + DevOps | propuesta |
+| TAREA-018 | Link de propuesta: ?colores=CÓDIGOS precarga la lista; botón para compartir la lista | Frontend Público | revisado por el Tech Lead; espera la revisión del dueño |
+| TAREA-019 | "Compara tu foto": recorte + foto fija sobre el catálogo + tutorial animado, sin detector automático | Frontend Público | en cola (después de TAREA-018) |
 
 ## Registro
 
@@ -109,3 +111,19 @@ Registro de tareas asignadas, decisiones y aprobaciones del dueño. Formato: ver
 - Pruebas (verificadas por el Tech Lead): `npm audit --omit=dev` sin vulnerabilidades; `npm test` 165/165. CI run 47403255224 en verde (audit, build, unitarias, E2E). Producción revisada después del despliegue: /?gama=retro#colores, /sucursales y /blog sin errores.
 - Incidente: el proceso de Vite (PID 24320) siguió vivo después del TaskStop del shell, lo que provocó un EPERM en el `npm ci` del agente. El Tech Lead lo detuvo a mano (el dueño había pedido apagarlo). Lección: al detener un servidor de desarrollo, verificar que el puerto quede libre.
 - Estado: integrado (b295be8, push hecho)
+
+## 2026-12-04 · [TAREA-016] Detector de color por foto (prueba de factibilidad)
+- Pedido por: dueño
+- Archivos: ninguno en el repo. Prototipo en el scratchpad (match_proto.py). Evidencia en Desktop/Muestras colores clientes/.
+- Cambio: color de referencia de los 144 globos (mediana Lab de los píxeles de tono medio) y comparación ΔE2000 contra muestras de 15×15 px tomadas dentro del globo, en 4 fotos reales de clientes.
+- Pruebas: 11 globos con el color surtido confirmado por el dueño. El correcto quedó 1º en 2/11 y en el top 3 en 3/11; el filtro Mate/Metálico no mejora (2/11 y 3/11). Hay errores con ΔE bajo, es decir, falsa confianza (Dorado → Campo de oro con ΔE 2.2; el Dorado real quedó 25º).
+- Conclusión: no factible. La luz, los reflejos metálicos y la compresión alteran el color más que la diferencia entre colores Glomex vecinos. El recorte que propuso el dueño no ayuda porque las muestras ya eran internas al globo.
+- Estado: cerrada. El dueño delegó la decisión: TAREA-018 (link de propuesta) ahora y TAREA-019 (comparación visual sin detector) en cola.
+
+## 2026-12-04 · [TAREA-018] Link de propuesta (revisión del Tech Lead)
+- Pedido por: dueño (decisión delegada al Tech Lead)
+- Archivos: ColoresGlomex.jsx/.css, src/utils/coloresMensaje.js, tests/coloresMensaje.test.js, tests/e2e/landing-colores.spec.js
+- Pruebas (verificadas por el Tech Lead): `npm test` 169/169; build ok (LandingPage 67.18 kB). Prueba rápida en el servidor de desarrollo con /?colores=CH-33,RE-21,ES-05#colores: panel abierto con aviso, 3 colores agrupados, pestaña Chrome y mensaje correcto. Según el agente, E2E públicos 71 pasados y 1 omitido.
+- Decisiones aceptadas: el link usa el orden del panel; toast arriba con el panel abierto; hasta 5 códigos desconocidos visibles.
+- Estado: espera la revisión del dueño en local.
+- Ajuste del Tech Lead tras la revisión del dueño: el anillo de foco del botón cerrar del panel quedaba cortado en el borde derecho; se metió hacia dentro (`outline-offset: -3px`). Solo CSS.

@@ -172,7 +172,8 @@
   cursor: zoom-in;
 }
 
-.cg-section .cg-card__photo:focus-visible {
+.cg-section .cg-card__photo:focus-visible,
+.cg-section .cg-sheet__close:focus-visible {
   outline-offset: -3px;
 }
 
@@ -670,6 +671,55 @@ html.has-colores-bar .lp-page-shell {
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+/* Botón secundario "Copiar link de esta lista". */
+.cg-sheet__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 2px solid var(--cg-accent);
+  border-radius: 0.9rem;
+  background: #fff;
+  color: var(--cg-accent);
+  font-weight: 800;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.cg-sheet__link:hover {
+  background: #f5eeff;
+}
+
+/* Aviso arriba del panel cuando la lista viene de un link de propuesta. */
+.cg-sheet__propuesta {
+  margin: 0.6rem 0.25rem 0.25rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid #e3d2f7;
+  border-left: 4px solid var(--cg-accent);
+  border-radius: 0.75rem;
+  background: #faf5ff;
+  color: var(--cg-head);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.cg-sheet__desconocidos {
+  margin-top: 0.35rem;
+  color: var(--cg-body);
+  font-size: 0.8rem;
+  word-break: break-word;
+}
+
+/* Con el panel abierto el aviso sale arriba y por encima del panel. */
+.cg-toast--top {
+  top: calc(0.75rem + env(safe-area-inset-top, 0px));
+  bottom: auto;
+  z-index: 70;
 }
 
 @media (min-width: 768px) {

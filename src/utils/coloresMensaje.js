@@ -69,3 +69,57 @@ export function coincidenciasEnOtrasGamas(gamas, busqueda, slugActiva) {
     .map((gama) => ({ slug: gama.slug, nombre: gama.nombre, total: filtrarColores(gama.colores, busqueda).length }))
     .filter(({ total }) => total > 0);
 }
+
+/** Código de color normalizado para comparar: sin espacios y en mayúsculas. */
+const normalizarCodigo = (codigo) => String(codigo ?? '').replace(/\s+/g, '').toUpperCase();
+
+/**
+ * Lee la lista de códigos de un link de propuesta (?colores=CH-33,RE-21).
+ * Acepta mayúsculas o minúsculas y espacios; ignora vacíos y repetidos.
+ * Conserva el orden del texto.
+ * @param {{ slug: string, colores: { slug: string, codigo: string }[] }[]} gamas
+ * @param {string | null | undefined} texto códigos separados por comas
+ * @returns {{ claves: string[], desconocidos: string[] }} claves "<gama>/<color>" y
+ *   códigos que no existen en el catálogo (normalizados, sin repetir)
+ */
+export function parsearCodigosColores(gamas, texto) {
+  const porCodigo = new Map();
+  (gamas ?? []).forEach((gama) => gama.colores.forEach((color) => {
+    porCodigo.set(normalizarCodigo(color.codigo), claveColor(gama.slug, color.slug));
+  }));
+  const claves = [];
+  const desconocidos = [];
+  String(texto ?? '').split(',').map(normalizarCodigo).filter(Boolean).forEach((codigo) => {
+    const clave = porCodigo.get(codigo);
+    const destino = clave ? claves : desconocidos;
+    const valor = clave ?? codigo;
+    if (!destino.includes(valor)) destino.push(valor);
+  });
+  return { claves, desconocidos };
+}
+
+/** Códigos de las claves dadas, en el mismo orden; ignora claves que no existen. */
+export function codigosDeClaves(gamas, claves) {
+  const porClave = new Map();
+  (gamas ?? []).forEach((gama) => gama.colores.forEach((color) => {
+    porClave.set(claveColor(gama.slug, color.slug), color.codigo);
+  }));
+  return (claves ?? []).map((clave) => porClave.get(clave)).filter(Boolean);
+}
+
+/** Link de propuesta: `${origin}/?colores=CH-33,RE-21#colores`. */
+export function construirLinkColores(origin, codigos) {
+  return `${origin}/?colores=${(codigos ?? []).map(encodeURIComponent).join(',')}#colores`;
+}
+
+const MAX_DESCONOCIDOS_VISIBLES = 5;
+
+/** Aviso de códigos que no existen: "1 código no se encontró: XX-99". */
+export function textoCodigosDesconocidos(desconocidos) {
+  const lista = desconocidos ?? [];
+  if (lista.length === 0) return '';
+  const encabezado = lista.length === 1 ? '1 código no se encontró' : `${lista.length} códigos no se encontraron`;
+  const visibles = lista.slice(0, MAX_DESCONOCIDOS_VISIBLES).join(', ');
+  const resto = lista.length - MAX_DESCONOCIDOS_VISIBLES;
+  return `${encabezado}: ${visibles}${resto > 0 ? ` y ${resto} más` : ''}`;
+}

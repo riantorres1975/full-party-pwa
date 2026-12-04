@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Check, Plus, Search, Share2, X, ChevronUp, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
+import { Check, Link2, Plus, Search, Share2, X, ChevronUp, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import SectionTitle from './SectionTitle';
 import Reveal from './Reveal';
 import { WaIcon } from '../icons/SocialIcons';
@@ -11,10 +11,14 @@ import { trackEvent } from '../../utils/analytics';
 import {
   agruparPorGama,
   claveColor,
+  codigosDeClaves,
   coincidenciasEnOtrasGamas,
+  construirLinkColores,
   construirMensajeColores,
   filtrarColores,
+  parsearCodigosColores,
   resolverGama,
+  textoCodigosDesconocidos,
 } from '../../utils/coloresMensaje';
 import './ColoresGlomex.css';
 
@@ -29,9 +33,23 @@ const INDICE_COLORES = new Map(
   GAMAS_GLOMEX.flatMap((gama) => gama.colores.map((color) => [claveColor(gama.slug, color.slug), { gama, color }])),
 );
 
-function gamaInicial() {
+const PROPUESTA_VACIA = { claves: [], desconocidos: [], presente: false };
+
+// Link de propuesta (?colores=CH-33,RE-21): el equipo arma la lista y el
+// cliente la confirma viendo las fotos.
+function leerPropuesta() {
+  if (typeof window === 'undefined') return PROPUESTA_VACIA;
+  const texto = new URLSearchParams(window.location.search).get('colores');
+  if (texto === null) return PROPUESTA_VACIA;
+  return { ...parsearCodigosColores(GAMAS_GLOMEX, texto), presente: true };
+}
+
+// ?gama= válido manda; si no, la gama del primer color de la propuesta.
+function gamaInicial(propuesta) {
   if (typeof window === 'undefined') return GAMAS_GLOMEX[0].slug;
-  return resolverGama(GAMAS_GLOMEX, new URLSearchParams(window.location.search).get('gama'));
+  const slug = new URLSearchParams(window.location.search).get('gama');
+  if (GAMAS_GLOMEX.some((gama) => gama.slug === slug)) return slug;
+  return resolverGama(GAMAS_GLOMEX, propuesta.claves[0]?.split('/')[0]);
 }
 
 function linkDeGama(slug) {
@@ -143,7 +161,9 @@ function ColorDialog({ detalle, lista, elegido, onToggle, onNavigate, onClose })
 }
 
 // Panel "Mi lista de colores": bottom sheet en móvil y panel lateral desde 768px.
-function ListaDialog({ grupos, total, whatsappHref, onSend, onVer, onQuitar, onQuitarTodos, onClose, bloqueado }) {
+function ListaDialog({
+  grupos, total, whatsappHref, onSend, onVer, onQuitar, onQuitarTodos, onCompartir, onClose, bloqueado, propuesta,
+}) {
   const containerRef = useRef(null);
   const closeRef = useRef(null);
   // Con el diálogo de foto abierto encima, Escape solo debe cerrar ese diálogo.
@@ -173,6 +193,15 @@ function ListaDialog({ grupos, total, whatsappHref, onSend, onVer, onQuitar, onQ
         </div>
 
         <div className="cg-sheet__body">
+          {propuesta && (
+            <div className="cg-sheet__propuesta">
+              <p>
+                <strong>Propuesta de Full Party:</strong> revisa las fotos y, si estás de acuerdo, envíanosla por
+                WhatsApp. Puedes quitar o agregar colores.
+              </p>
+              {propuesta.desconocidos && <p className="cg-sheet__desconocidos">{propuesta.desconocidos}</p>}
+            </div>
+          )}
           {grupos.map(({ gama, colores }) => (
             <section key={gama.slug} className="cg-sheet__group" aria-labelledby={`cg-sheet-gama-${gama.slug}`}>
               <h3 id={`cg-sheet-gama-${gama.slug}`} className="cg-sheet__gama">
@@ -221,6 +250,9 @@ function ListaDialog({ grupos, total, whatsappHref, onSend, onVer, onQuitar, onQ
 
         <div className="cg-sheet__foot">
           <button type="button" className="cg-sheet__clear" onClick={onQuitarTodos}>Quitar todos</button>
+          <button type="button" className="cg-sheet__link" onClick={onCompartir}>
+            <Link2 size={18} aria-hidden="true" /> Copiar link de esta lista
+          </button>
           <a className="cg-bar__send" href={whatsappHref} target="_blank" rel="noopener noreferrer" onClick={onSend}>
             <WaIcon size={18} /> Enviar mis colores por WhatsApp
           </a>
@@ -241,11 +273,14 @@ export default function ColoresGlomex() {
   // Color que abrió el diálogo: al cerrar después de navegar, el foco va a la
   // foto del último color visto en lugar de la que lo abrió.
   const abiertoDesdeRef = useRef(null);
-  const [gamaActiva, setGamaActiva] = useState(gamaInicial);
+  const [propuesta] = useState(leerPropuesta);
+  const [gamaActiva, setGamaActiva] = useState(() => gamaInicial(propuesta));
   const [busqueda, setBusqueda] = useState('');
-  const [seleccion, setSeleccion] = useState([]);
+  // Es el mismo arreglo de la propuesta hasta que el cliente modifica la lista.
+  const [seleccion, setSeleccion] = useState(propuesta.claves);
   const [detalle, setDetalle] = useState(null);
-  const [listaAbierta, setListaAbierta] = useState(false);
+  const [listaAbierta, setListaAbierta] = useState(propuesta.claves.length > 0);
+  const propuestaVigente = seleccion === propuesta.claves && propuesta.claves.length > 0;
   const [aviso, setAviso] = useState('');
   // Las fotos se montan solo cuando la sección se acerca al viewport: el
   // umbral nativo de loading="lazy" en Chromium es de ~2000px y la sección
@@ -367,6 +402,29 @@ export default function ColoresGlomex() {
     return () => clearTimeout(timeout);
   }, [aviso]);
 
+  // Al abrir un link de propuesta: analytics y aviso de códigos que no existen.
+  // Si la lista se abrió sola, el aviso va dentro del panel.
+  useEffect(() => {
+    if (!propuesta.presente) return;
+    trackEvent('colores_propuesta_abierta', {
+      color_count: propuesta.claves.length,
+      desconocidos: propuesta.desconocidos.length,
+    });
+    if (propuesta.claves.length === 0 && propuesta.desconocidos.length > 0) {
+      setAviso(textoCodigosDesconocidos(propuesta.desconocidos));
+    }
+  }, [propuesta]);
+
+  // Cuando el cliente modifica la lista, ?colores= sale de la URL para que
+  // recargar no restaure la propuesta original encima de sus cambios.
+  useEffect(() => {
+    if (seleccion === propuesta.claves) return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('colores')) return;
+    url.searchParams.delete('colores');
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  }, [seleccion, propuesta]);
+
   const cambiarGama = useCallback((slug, { focus = false } = {}) => {
     setGamaActiva(slug);
     if (focus) tabRefs.current[slug]?.focus();
@@ -408,6 +466,32 @@ export default function ColoresGlomex() {
       await navigator.clipboard.writeText(url);
       setAviso(`Link de la gama ${gama.nombre} copiado.`);
       trackEvent('colores_share', { method: 'clipboard', gama: gama.slug });
+    } catch {
+      setAviso(`No se pudo copiar. Link: ${url}`);
+    }
+  };
+
+  const compartirLista = async () => {
+    const url = construirLinkColores(
+      window.location.origin,
+      codigosDeClaves(GAMAS_GLOMEX, grupos.flatMap(({ gama: g, colores: delaGama }) => (
+        delaGama.map((color) => claveColor(g.slug, color.slug))
+      ))),
+    );
+    const conteo = seleccion.length;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Mi lista de colores Glomex', url });
+        trackEvent('colores_lista_compartida', { method: 'share', color_count: conteo });
+      } catch {
+        // El cliente canceló el diálogo de compartir.
+      }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setAviso('Link copiado');
+      trackEvent('colores_lista_compartida', { method: 'clipboard', color_count: conteo });
     } catch {
       setAviso(`No se pudo copiar. Link: ${url}`);
     }
@@ -563,7 +647,8 @@ export default function ColoresGlomex() {
       <p className="sr-only" role="status" aria-live="polite">
         {seleccion.length > 0 ? `${textoConteo(seleccion.length)} en tu lista` : ''}
       </p>
-      <p className="cg-toast" role="status" aria-live="polite">{aviso}</p>
+      {/* Con el panel abierto el aviso va arriba, para no tapar sus botones. */}
+      <p className={`cg-toast${listaAbierta ? ' cg-toast--top' : ''}`} role="status" aria-live="polite">{aviso}</p>
 
       {seleccion.length > 0 && (
         <div ref={barRef} className="cg-bar" role="region" aria-label="Tu lista de colores">
@@ -637,7 +722,18 @@ export default function ColoresGlomex() {
           }}
           onQuitar={toggleColor}
           onQuitarTodos={() => setSeleccion([])}
-          onClose={() => setListaAbierta(false)}
+          onCompartir={compartirLista}
+          propuesta={propuestaVigente
+            ? { desconocidos: textoCodigosDesconocidos(propuesta.desconocidos) }
+            : null}
+          onClose={() => {
+            setListaAbierta(false);
+            // Si el panel se abrió solo (link de propuesta), no había foco previo
+            // al cual volver: el foco va al botón de la barra.
+            requestAnimationFrame(() => {
+              if (document.activeElement === document.body) cartRef.current?.focus();
+            });
+          }}
         />
       )}
     </section>

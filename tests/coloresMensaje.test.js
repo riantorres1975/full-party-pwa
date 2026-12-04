@@ -2,11 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   agruparPorGama,
+  codigosDeClaves,
   coincidenciasEnOtrasGamas,
+  construirLinkColores,
   construirMensajeColores,
   filtrarColores,
   normalizarTexto,
+  parsearCodigosColores,
   resolverGama,
+  textoCodigosDesconocidos,
 } from '../src/utils/coloresMensaje.js';
 import { GAMAS_GLOMEX, imagenColor } from '../src/data/coloresGlomex.js';
 
@@ -93,4 +97,46 @@ test('groups chosen colors by gama in catalog order, keeping pick order inside e
     '• Chrome · Arena (CH-01)',
     '• Hazy · Gris humo (HZ-01)',
   ].join('\n'));
+});
+
+test('parses proposal codes ignoring case, spaces and repeats, keeping the given order', () => {
+  assert.deepEqual(parsearCodigosColores(GAMAS_GLOMEX, 'CH-33,RE-21,ES-05'), {
+    claves: ['chrome/dorado-mate', 'retro/marfil', 'estandar/rosa-pink'],
+    desconocidos: [],
+  });
+  assert.deepEqual(parsearCodigosColores(GAMAS_GLOMEX, ' es-05 , Ch-33,,es-05, CH - 33 ,re-21 '), {
+    claves: ['estandar/rosa-pink', 'chrome/dorado-mate', 'retro/marfil'],
+    desconocidos: [],
+  });
+});
+
+test('parses proposal codes reporting unknown codes once and handling empty input', () => {
+  assert.deepEqual(parsearCodigosColores(GAMAS_GLOMEX, 'xx-99,ES-02, XX-99 ,zz'), {
+    claves: ['estandar/rojo'],
+    desconocidos: ['XX-99', 'ZZ'],
+  });
+  assert.deepEqual(parsearCodigosColores(GAMAS_GLOMEX, 'XX-99'), { claves: [], desconocidos: ['XX-99'] });
+  for (const vacio of ['', ' , ,', null, undefined]) {
+    assert.deepEqual(parsearCodigosColores(GAMAS_GLOMEX, vacio), { claves: [], desconocidos: [] });
+  }
+});
+
+test('builds the proposal link from the list keys and round-trips through the parser', () => {
+  const claves = ['estandar/rosa-pink', 'retro/marfil', 'chrome/dorado-mate', 'no-existe/rojo'];
+  const codigos = codigosDeClaves(GAMAS_GLOMEX, claves);
+  assert.deepEqual(codigos, ['ES-05', 'RE-21', 'CH-33']);
+  const link = construirLinkColores('https://example.com', codigos);
+  assert.equal(link, 'https://example.com/?colores=ES-05,RE-21,CH-33#colores');
+  const url = new URL(link);
+  assert.deepEqual(parsearCodigosColores(GAMAS_GLOMEX, url.searchParams.get('colores')).claves, claves.slice(0, 3));
+});
+
+test('describes unknown proposal codes in Spanish', () => {
+  assert.equal(textoCodigosDesconocidos([]), '');
+  assert.equal(textoCodigosDesconocidos(['XX-99']), '1 código no se encontró: XX-99');
+  assert.equal(textoCodigosDesconocidos(['XX-99', 'ZZ']), '2 códigos no se encontraron: XX-99, ZZ');
+  assert.equal(
+    textoCodigosDesconocidos(['A', 'B', 'C', 'D', 'E', 'F', 'G']),
+    '7 códigos no se encontraron: A, B, C, D, E y 2 más',
+  );
 });

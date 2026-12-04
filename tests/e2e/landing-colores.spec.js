@@ -430,3 +430,134 @@ test('a row opens the big photo dialog; Escape closes only that dialog and focus
   await expect(pestana(page, 'Estándar')).toBeFocused();
   expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
 });
+
+// Link de propuesta (?colores=, TAREA-018): el equipo arma la lista y el cliente la confirma.
+const AVISO_PROPUESTA = /Propuesta de Full Party: revisa las fotos y, si estás de acuerdo, envíanosla por WhatsApp\. Puedes quitar o agregar colores\./;
+
+test('a proposal link opens the list panel with the notice, colors grouped in catalog order and the Chrome tab', async ({ page }) => {
+  await page.goto('/?colores=CH-33,RE-21,ES-05#colores');
+
+  const lista = panelLista(page);
+  await expect(lista).toBeVisible();
+  await expect(lista).toHaveAccessibleName('Mi lista de colores (3)');
+  await expect(lista.getByText(AVISO_PROPUESTA)).toBeVisible();
+  await expect(lista.getByRole('heading', { level: 3 })).toHaveText(['Estándar · 1', 'Retro · 1', 'Chrome · 1']);
+  await expect(lista.locator('.cg-row__meta')).toHaveText([
+    'Gama Estándar · ES-05', 'Gama Retro · RE-21', 'Gama Chrome · CH-33',
+  ]);
+  await expect(lista.getByText(/no se encontr/)).toHaveCount(0);
+
+  const texto = new URL(await lista.getByRole('link', { name: 'Enviar mis colores por WhatsApp' }).getAttribute('href'))
+    .searchParams.get('text');
+  expect(texto).toBe([
+    ENCABEZADO,
+    '• Estándar · Rosa pink (ES-05)',
+    '• Retro · Marfil (RE-21)',
+    '• Chrome · Dorado mate (CH-33)',
+  ].join('\n'));
+
+  // Sin ?gama=, la pestaña activa es la gama del primer color de la propuesta.
+  await page.keyboard.press('Escape');
+  await expect(lista).toBeHidden();
+  await expect(botonCarrito(page)).toBeFocused();
+  await expect(pestana(page, 'Chrome')).toHaveAttribute('aria-selected', 'true');
+  await expect(seccion(page).getByRole('tabpanel').getByRole('button', { name: 'Elegir Dorado mate (CH-33)' }))
+    .toHaveAttribute('aria-pressed', 'true');
+  await expect(barraLista(page).getByText('3 colores elegidos')).toBeVisible();
+  // Mientras no se modifique la lista, la URL conserva la propuesta.
+  expect(new URL(page.url()).searchParams.get('colores')).toBe('CH-33,RE-21,ES-05');
+});
+
+test('a proposal link accepts lowercase, spaces and repeats, and respects a valid ?gama=', async ({ page }) => {
+  await page.goto('/?gama=retro&colores=%20ch-33%20,re-21,CH-33,es-05#colores');
+  const lista = panelLista(page);
+  await expect(lista).toHaveAccessibleName('Mi lista de colores (3)');
+  await page.keyboard.press('Escape');
+  await expect(pestana(page, 'Retro')).toHaveAttribute('aria-selected', 'true');
+});
+
+test('unknown proposal codes show a discreet notice and do not break the page', async ({ page }) => {
+  const errores = [];
+  page.on('pageerror', (error) => errores.push(error.message));
+
+  await page.goto('/?colores=ES-05,XX-99#colores');
+  const lista = panelLista(page);
+  await expect(lista).toHaveAccessibleName('Mi lista de colores (1)');
+  await expect(lista.getByText(AVISO_PROPUESTA)).toBeVisible();
+  await expect(lista.getByText('1 código no se encontró: XX-99')).toBeVisible();
+
+  // Si ningún código existe, no se abre nada y solo aparece el aviso.
+  await page.goto('/?colores=xx-99,zz-01#colores');
+  await expect(seccion(page).getByRole('status').filter({ hasText: '2 códigos no se encontraron: XX-99, ZZ-01' }))
+    .toBeVisible();
+  await expect(panelLista(page)).toHaveCount(0);
+  await expect(barraLista(page)).toHaveCount(0);
+  await expect(pestana(page, 'Estándar')).toHaveAttribute('aria-selected', 'true');
+  expect(errores).toEqual([]);
+});
+
+test('modifying a proposal hides its notice and removes colores= from the URL, keeping ?gama= and #colores', async ({ page }) => {
+  await page.goto('/?gama=chrome&colores=CH-33,RE-21,ES-05#colores');
+  const lista = panelLista(page);
+  await expect(lista.getByText(AVISO_PROPUESTA)).toBeVisible();
+
+  await lista.getByRole('button', { name: 'Quitar Retro Marfil (RE-21)' }).click();
+  await expect(lista).toHaveAccessibleName('Mi lista de colores (2)');
+  await expect(lista.getByText(AVISO_PROPUESTA)).toHaveCount(0);
+  await expect.poll(() => new URL(page.url()).searchParams.has('colores')).toBe(false);
+  const url = new URL(page.url());
+  expect(url.searchParams.get('gama')).toBe('chrome');
+  expect(url.hash).toBe('#colores');
+
+  // Recargar ya no restaura la propuesta original.
+  await page.reload();
+  await expect(panelLista(page)).toHaveCount(0);
+  await expect(barraLista(page)).toHaveCount(0);
+});
+
+test('"Copiar link de esta lista" copies the proposal URL in list order and shows a toast', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__copiado = null;
+    Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (texto) => { window.__copiado = texto; } },
+      configurable: true,
+    });
+  });
+  await page.goto('/?gama=chrome#colores');
+  const panel = seccion(page).getByRole('tabpanel');
+  await panel.getByRole('button', { name: 'Elegir Dorado mate (CH-33)' }).click();
+  await pestana(page, 'Estándar').click();
+  await panel.getByRole('button', { name: 'Elegir Rosa pink (ES-05)' }).click();
+
+  await botonCarrito(page).click();
+  const lista = panelLista(page);
+  const copiar = lista.getByRole('button', { name: 'Copiar link de esta lista' });
+  const box = await copiar.boundingBox();
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  await copiar.click();
+
+  const origin = new URL(page.url()).origin;
+  await expect.poll(() => page.evaluate(() => window.__copiado)).toBe(`${origin}/?colores=ES-05,CH-33#colores`);
+  await expect(seccion(page).getByRole('status').filter({ hasText: 'Link copiado' })).toBeVisible();
+  // El botón principal sigue siendo el de WhatsApp.
+  await expect(lista.getByRole('link', { name: 'Enviar mis colores por WhatsApp' })).toBeVisible();
+});
+
+test('"Copiar link de esta lista" uses navigator.share when available', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__compartido = null;
+    Object.defineProperty(navigator, 'share', {
+      value: async (datos) => { window.__compartido = datos; },
+      configurable: true,
+    });
+  });
+  await page.goto('/?colores=CH-33,RE-21,ES-05#colores');
+  await panelLista(page).getByRole('button', { name: 'Copiar link de esta lista' }).click();
+
+  const origin = new URL(page.url()).origin;
+  await expect.poll(() => page.evaluate(() => window.__compartido)).toEqual({
+    title: 'Mi lista de colores Glomex',
+    url: `${origin}/?colores=ES-05,RE-21,CH-33#colores`,
+  });
+});
