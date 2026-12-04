@@ -20,6 +20,9 @@ Registro de tareas asignadas, decisiones y aprobaciones del dueño. Formato: ver
 | TAREA-012 | Catálogo de colores: pruebas contra la línea base | QA / Testing | integrado (commit "feat(landing): add Glomex color catalog") |
 | TAREA-013 | Catálogo de colores: ajustes de UI/UX aceptados de TAREA-011 | Frontend Público | integrado (commit "feat(landing): add Glomex color catalog") |
 | TAREA-014 | Catálogo de colores: lista de elegidos estilo carrito, con miniaturas | Frontend Público | integrado (commit "feat(landing): add Glomex color catalog") |
+| TAREA-015 | CI: reactivar el workflow de GitHub Actions y corregir las 3 vulnerabilidades altas (react-router, ws) | Seguridad + DevOps | integrado (b295be8); CI en verde |
+| TAREA-016 | Encontrar el color por foto (comparar contra los 144 colores Glomex) | Por definir | plan presentado; espera fotos de muestra y respuestas del dueño |
+| TAREA-017 | Vulnerabilidades en dependencias de desarrollo (22, vía lighthouse/puppeteer) | Seguridad + DevOps | propuesta |
 
 ## Registro
 
@@ -95,3 +98,14 @@ Registro de tareas asignadas, decisiones y aprobaciones del dueño. Formato: ver
 - Decisiones: la pila muestra los colores más recientes; panel lateral en escritorio y bottom sheet en móvil. Se acepta la flecha "hacia arriba" en escritorio como detalle menor.
 - Estado: aceptado. Pendiente: revisión del dueño y commit.
 - 2026-12-04: el dueño revisó en local y aprobó el commit del catálogo de colores (TAREA-009 a 014).
+- 2026-12-04: con aprobación del dueño, push de 4 commits a origin/main (1792232..1317e3c). Vercel desplegó y se verificó en https://www.fullpartyuruapan.com.mx/?gama=chrome#colores (Chrome · 33, 33 fotos, sin errores).
+- 2026-12-04: hallazgo. El CI no corrió para el push: no hay corridas desde el 26-oct; probablemente GitHub desactivó el workflow por inactividad. Además falla desde agosto en `npm audit --omit=dev`: 3 vulnerabilidades altas (react-router ≤7.18.4 vía react-router-dom, ws ≤8.22.2). Ambas cosas preexistentes. Se propone TAREA-015.
+- 2026-12-04: el dueño aprobó la TAREA-015 (actualizar react-router-dom/ws y reactivar el workflow de CI). Se apagó el servidor de desarrollo local.
+
+## 2026-12-04 · [TAREA-015] CI y vulnerabilidades (revisión del Tech Lead)
+- Pedido por: dueño
+- Archivos: package.json, package-lock.json, .github/workflows/security.yml, docs/agents/seguridad-devops.md
+- Cambio: react-router-dom ^7.18.5 (lock 7.18.5), override ws ^8.23.0 (lock 8.23.1). Acciones a checkout@v5, setup-node@v5 y upload-artifact@v6; node-version 22. Workflow reactivado (estaba en disabled_inactivity).
+- Pruebas (verificadas por el Tech Lead): `npm audit --omit=dev` sin vulnerabilidades; `npm test` 165/165. CI run 47403255224 en verde (audit, build, unitarias, E2E). Producción revisada después del despliegue: /?gama=retro#colores, /sucursales y /blog sin errores.
+- Incidente: el proceso de Vite (PID 24320) siguió vivo después del TaskStop del shell, lo que provocó un EPERM en el `npm ci` del agente. El Tech Lead lo detuvo a mano (el dueño había pedido apagarlo). Lección: al detener un servidor de desarrollo, verificar que el puerto quede libre.
+- Estado: integrado (b295be8, push hecho)
