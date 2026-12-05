@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Check, Link2, Minus, Plus, Search, Share2, X, ChevronUp, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
+import { Check, ImagePlus, Link2, Minus, Plus, Search, Share2, X, ChevronUp, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import SectionTitle from './SectionTitle';
 import Reveal from './Reveal';
 import { WaIcon } from '../icons/SocialIcons';
@@ -43,6 +43,29 @@ const INDICE_COLORES = new Map(
   GAMAS_GLOMEX.flatMap((gama) => gama.colores.map((color) => [claveColor(gama.slug, color.slug), { gama, color }])),
 );
 
+// "Compara con tu foto" (TAREA-019): se descargan al tocar el botón.
+const ComparaFotoTutorial = lazy(() => import('./ComparaFotoTutorial'));
+const ComparaFotoRecorte = lazy(() => import('./ComparaFotoRecorte'));
+const ComparaFotoFija = lazy(() => import('./ComparaFotoFija'));
+// Única marca que se guarda: que el cliente ya vio el tutorial. La foto no se guarda.
+const TUTORIAL_FOTO_KEY = 'cg-foto-tutorial-visto';
+
+function tutorialFotoVisto() {
+  try {
+    return window.localStorage.getItem(TUTORIAL_FOTO_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function marcarTutorialFotoVisto() {
+  try {
+    window.localStorage.setItem(TUTORIAL_FOTO_KEY, '1');
+  } catch {
+    // Sin localStorage (modo privado): el tutorial vuelve a salir la próxima vez.
+  }
+}
+
 const PROPUESTA_VACIA = { claves: [], desconocidos: [], lineas: {}, presente: false };
 const SIN_AGOTADOS = new Set();
 
@@ -70,11 +93,13 @@ function linkDeGama(slug) {
 
 const textoConteo = (n) => (n === 1 ? '1 color elegido' : `${n} colores elegidos`);
 
-function ColorDialog({ detalle, lista, elegido, agotado, onToggle, onNavigate, onClose }) {
+function ColorDialog({ detalle, lista, elegido, agotado, foto, onToggle, onNavigate, onClose }) {
   const containerRef = useRef(null);
   const closeRef = useRef(null);
   const prevRef = useRef(null);
   const nextRef = useRef(null);
+  // Con foto para comparar, tocar la foto grande la pone junto a tu recorte.
+  const [junto, setJunto] = useState(false);
   useDialogFocus({ open: true, containerRef, initialFocusRef: closeRef, onClose });
   const { gama, color } = detalle;
   const index = lista.findIndex(({ slug }) => slug === color.slug);
@@ -112,15 +137,40 @@ function ColorDialog({ detalle, lista, elegido, agotado, onToggle, onNavigate, o
         <button ref={closeRef} type="button" className="cg-dialog__close" onClick={onClose} aria-label="Cerrar">
           <X size={22} aria-hidden="true" />
         </button>
-        <img
-          key={color.slug}
-          className="cg-dialog__img"
-          src={imagenColor(gama.slug, color)}
-          width="480"
-          height="480"
-          decoding="async"
-          alt={`Globo Glomex ${color.nombre}, gama ${gama.nombre}`}
-        />
+        {foto ? (
+          <div className={`cg-dialog__media${junto ? ' is-junto' : ''}`}>
+            <button
+              type="button"
+              className="cg-dialog__comparar-foto"
+              aria-pressed={junto}
+              onClick={() => setJunto((valor) => !valor)}
+            >
+              <img
+                key={color.slug}
+                className="cg-dialog__img"
+                src={imagenColor(gama.slug, color)}
+                width="480"
+                height="480"
+                decoding="async"
+                alt={`Globo Glomex ${color.nombre}, gama ${gama.nombre}`}
+              />
+              <span className="cg-dialog__junto-label">
+                <ImagePlus size={15} aria-hidden="true" /> {junto ? 'Ocultar mi foto' : 'Ver junto a mi foto'}
+              </span>
+            </button>
+            {junto && <img className="cg-dialog__mi-foto" src={foto} alt="Tu foto para comparar" />}
+          </div>
+        ) : (
+          <img
+            key={color.slug}
+            className="cg-dialog__img"
+            src={imagenColor(gama.slug, color)}
+            width="480"
+            height="480"
+            decoding="async"
+            alt={`Globo Glomex ${color.nombre}, gama ${gama.nombre}`}
+          />
+        )}
         {index >= 0 && lista.length > 1 && (
           <div className="cg-dialog__nav">
             <button
@@ -453,6 +503,14 @@ export default function ColoresGlomex() {
   // umbral nativo de loading="lazy" en Chromium es de ~2000px y la sección
   // está más abajo del pliegue.
   const [cerca, setCerca] = useState(false);
+  // Compara con tu foto (TAREA-019). La foto vive solo en memoria como object
+  // URL: no se sube, no se guarda y se pierde al recargar.
+  const fotoInputRef = useRef(null);
+  const fotoBotonRef = useRef(null);
+  const [fotoPaso, setFotoPaso] = useState(null); // 'tutorial' | 'recorte' | null
+  const [fotoArchivo, setFotoArchivo] = useState(null);
+  const [foto, setFoto] = useState(null);
+  const fotoUrlRef = useRef(null);
 
   const gama = GAMAS_GLOMEX.find(({ slug }) => slug === gamaActiva) ?? GAMAS_GLOMEX[0];
   // Con texto en el buscador se busca en todas las gamas (TAREA-030); sin
@@ -606,6 +664,61 @@ export default function ColoresGlomex() {
     url.searchParams.delete('colores');
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
   }, [seleccion, lineas, propuesta]);
+
+  // La URL de la foto se libera al cambiarla, quitarla o salir de la landing.
+  useEffect(() => () => {
+    if (fotoUrlRef.current) URL.revokeObjectURL(fotoUrlRef.current);
+  }, []);
+
+  const elegirFoto = () => fotoInputRef.current?.click();
+
+  const abrirComparaFoto = () => {
+    if (tutorialFotoVisto()) {
+      elegirFoto();
+      return;
+    }
+    marcarTutorialFotoVisto();
+    setFotoPaso('tutorial');
+    trackEvent('colores_foto_tutorial', { origen: 'primera_vez' });
+  };
+
+  const verTutorialFoto = () => {
+    marcarTutorialFotoVisto();
+    setFotoPaso('tutorial');
+    trackEvent('colores_foto_tutorial', { origen: 'ayuda' });
+  };
+
+  const enfocarBotonFoto = () => requestAnimationFrame(() => {
+    if (document.activeElement === document.body || !document.activeElement) fotoBotonRef.current?.focus();
+  });
+
+  const handleFotoElegida = (event) => {
+    const archivo = event.target.files?.[0];
+    // Se limpia para poder volver a elegir el mismo archivo.
+    event.target.value = '';
+    if (!archivo) return;
+    setFotoArchivo(archivo);
+    setFotoPaso('recorte');
+  };
+
+  const fotoLista = ({ url, recortada }) => {
+    if (fotoUrlRef.current) URL.revokeObjectURL(fotoUrlRef.current);
+    fotoUrlRef.current = url;
+    setFoto(url);
+    setFotoPaso(null);
+    setFotoArchivo(null);
+    // Sin datos de la imagen: solo si se recortó.
+    trackEvent('colores_foto_subida', { recortada });
+    enfocarBotonFoto();
+  };
+
+  const quitarFoto = () => {
+    if (fotoUrlRef.current) URL.revokeObjectURL(fotoUrlRef.current);
+    fotoUrlRef.current = null;
+    setFoto(null);
+    trackEvent('colores_foto_quitada');
+    requestAnimationFrame(() => fotoBotonRef.current?.focus());
+  };
 
   const cambiarGama = useCallback((slug, { focus = false } = {}) => {
     setGamaActiva(slug);
@@ -819,7 +932,7 @@ export default function ColoresGlomex() {
           </div>
         </div>
 
-        <div id={PANEL_ID} role="tabpanel" aria-labelledby={`colores-tab-${gama.slug}`} className="cg-panel">
+        <div id={PANEL_ID} role="tabpanel" aria-labelledby={`colores-tab-${gama.slug}`} className={`cg-panel${foto ? ' has-foto' : ''}`}>
           <div className="cg-panel__head">
             {buscando ? (
               <p className="cg-medidas">
@@ -860,6 +973,26 @@ export default function ColoresGlomex() {
               </button>
             )}
           </div>
+
+          <div className="cg-foto-acciones">
+            <button ref={fotoBotonRef} type="button" className="cg-foto-btn" onClick={abrirComparaFoto}>
+              <ImagePlus size={18} aria-hidden="true" /> Compara con tu foto
+            </button>
+            <button type="button" className="cg-foto-ayuda" onClick={verTutorialFoto}>¿Cómo funciona?</button>
+            <input
+              ref={fotoInputRef}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={handleFotoElegida}
+            />
+          </div>
+
+          {foto && (
+            <Suspense fallback={null}>
+              <ComparaFotoFija url={foto} sectionRef={sectionRef} onQuitar={quitarFoto} onCambiar={elegirFoto} />
+            </Suspense>
+          )}
 
           <p className="sr-only" role="status" aria-live="polite">
             {buscando ? `${resultados.length} colores encontrados en todas las gamas` : ''}
@@ -1006,9 +1139,35 @@ export default function ColoresGlomex() {
           }}
           elegido={elegidos.has(claveColor(detalle.gama.slug, detalle.color.slug))}
           agotado={agotados.has(detalle.color.codigo)}
+          foto={foto}
           onToggle={() => toggleColor(claveColor(detalle.gama.slug, detalle.color.slug))}
           onClose={() => setDetalle(null)}
         />
+      )}
+
+      {fotoPaso && (
+        <Suspense fallback={null}>
+          {fotoPaso === 'tutorial' && (
+            <ComparaFotoTutorial
+              onSubir={() => {
+                setFotoPaso(null);
+                elegirFoto();
+              }}
+              onCerrar={() => setFotoPaso(null)}
+            />
+          )}
+          {fotoPaso === 'recorte' && fotoArchivo && (
+            <ComparaFotoRecorte
+              archivo={fotoArchivo}
+              onListo={fotoLista}
+              onCancelar={() => {
+                setFotoPaso(null);
+                setFotoArchivo(null);
+                enfocarBotonFoto();
+              }}
+            />
+          )}
+        </Suspense>
       )}
 
       {/* Va después del diálogo de foto: al desmontarse juntos, el panel restaura

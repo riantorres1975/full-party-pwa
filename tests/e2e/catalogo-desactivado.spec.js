@@ -42,3 +42,10 @@ test('los CTA del catálogo llevan al catálogo de colores', async ({ page }) =>
   await expect(cta).toHaveAttribute('href', COLOR_CATALOG_PATH);
   await expect(page.getByRole('searchbox', { name: 'Buscar productos' })).toHaveCount(0);
 });
+
+test('el hero no promete pedido en línea (TAREA-033)', async ({ page }) => {
+  await page.goto('/');
+  const copy = page.locator('.lp-hero-copy');
+  await expect(copy).toContainText('Compra por pieza o al mayoreo y arma tu lista para pedirla por WhatsApp.');
+  await expect(copy).not.toContainText('en línea');
+});

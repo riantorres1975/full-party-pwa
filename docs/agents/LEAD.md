@@ -24,7 +24,7 @@ Registro de tareas asignadas, decisiones y aprobaciones del dueño. Formato: ver
 | TAREA-016 | Encontrar el color por foto (comparar contra los 144 colores Glomex) | Tech Lead | cerrada: no factible (2/11 aciertos) |
 | TAREA-017 | Vulnerabilidades en dependencias de desarrollo (22, vía lighthouse/puppeteer) | Seguridad + DevOps | integrado, pendiente de commit |
 | TAREA-018 | Link de propuesta: ?colores=CÓDIGOS precarga la lista; botón para compartir la lista | Frontend Público | en producción (ecad54d) |
-| TAREA-019 | "Compara tu foto": recorte + foto fija sobre el catálogo + tutorial animado, sin detector automático | Frontend Público | en cola (después de TAREA-018) |
+| TAREA-019 | "Compara tu foto": recorte + foto fija sobre el catálogo + tutorial animado, sin detector automático | Frontend Público | en producción |
 | TAREA-020 | Desactivar temporalmente los enlaces públicos al catálogo PWA (/catalogo) | Frontend Público (b) | integrado, pendiente de commit |
 | TAREA-021 | Medida y cantidad por color en la lista, en el mensaje de WhatsApp y en el link | Frontend Público (a) | integrado, pendiente de commit |
 | TAREA-022 | Colores agotados: a) UI pública (FP-a) · b) editor en admin → tienda (FA) · c) migración RLS para clave colores_agotados (BD; aplicarla requiere aprobación) | varios | integrado, pendiente de commit |
@@ -38,6 +38,7 @@ Registro de tareas asignadas, decisiones y aprobaciones del dueño. Formato: ver
 | TAREA-030 | Buscador de colores en todas las gamas, para armar la lista rápido | Frontend Público (a) | integrado, pendiente de commit |
 | TAREA-031 | Temporada navideña: sección escaparate con imágenes rotando, nieve, gorro en el logo y animaciones; activa del 15 nov al 6 ene | Frontend Público (c) | integrado, pendiente de commit |
 | TAREA-032 | Revisión UI/UX de temporada navideña y buscador global | UI/UX | completada; ajustes rápidos aplicados por el Tech Lead |
+| TAREA-033 | Texto del hero: "haz tu pedido en línea" → pedir por WhatsApp (depende del flag) | Frontend Público | en producción |
 
 ## Registro
 
@@ -311,3 +312,22 @@ Registro de tareas asignadas, decisiones y aprobaciones del dueño. Formato: ver
   - El hero todavía dice "haz tu pedido en línea".
   - El dueño debe probar invitar a un usuario y cambiarle el rol (TAREA-029).
   - El dueño debe revisar los nombres de los 28 productos navideños.
+
+## 2026-12-05 · TAREA-019 y TAREA-033 lanzadas
+- El dueño dijo "continua". 019 ya estaba aprobada (ronda "aplica todas" y decisión delegada). 033 se lanza bajo la aprobación de reescribir textos de la TAREA-027.
+- 019 incluye:
+  - sin detector automático;
+  - la foto no sale del dispositivo;
+  - recorte propio sin librerías;
+  - tutorial animado en CSS/SVG;
+  - carga diferida.
+
+## 2026-12-05 · [TAREA-019/033] Compara tu foto y texto del hero (revisión del Tech Lead)
+- Aceptado. Se revisaron las capturas 04 (recorte) y 05 (miniatura fija).
+- La foto no sale del dispositivo; el E2E comprueba que no haya POST, PUT ni PATCH.
+- La miniatura usa z-index 42, entre la barra (40) y el toast (45).
+- "Ver junto a mi foto" funciona en el diálogo de color.
+- Hero: "arma tu lista para pedirla por WhatsApp", dependiente del flag.
+- El Tech Lead verificó `npm test`: 216/216. Según el agente, los E2E públicos dan 141 pasados + 1 omitido.
+- Nota: el agente usó `git stash`/`pop` con LEAD.md modificado y lo recuperó intacto. Desde ahora queda prohibido el stash en el árbol compartido.
+- 2026-12-05: el dueño aprobó la publicación ("SI").

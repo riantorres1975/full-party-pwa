@@ -380,7 +380,9 @@ export default function LandingPage() {
                 Todo para tu <span>próxima fiesta.</span>
               </h1>
               <p className="lp-hero-copy">
-                <Link to={CATALOGO_PWA_ACTIVO ? LATEX_CATALOG_PATH : COLOR_CATALOG_PATH} className="lp-hero-latex">Globos de látex</Link>, decoración y artículos para celebrar. Compra por pieza o al mayoreo y haz tu pedido en línea.
+                <Link to={CATALOGO_PWA_ACTIVO ? LATEX_CATALOG_PATH : COLOR_CATALOG_PATH} className="lp-hero-latex">Globos de látex</Link>, decoración y artículos para celebrar. Compra por pieza o al mayoreo y{' '}
+                {/* TAREA-033: sin catálogo PWA no hay pedido en línea; la lista se arma en el Catálogo de colores. */}
+                {CATALOGO_PWA_ACTIVO ? 'haz tu pedido en línea.' : 'arma tu lista para pedirla por WhatsApp.'}
               </p>
 
               {CATALOGO_PWA_ACTIVO && (

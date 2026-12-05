@@ -1,0 +1,589 @@
+/* "Compara con tu foto" (TAREA-019): tutorial, recorte y foto fija.
+   Capas: nieve 35 < barra de lista 40 < foto fija 42 < aviso 45 < header 50
+   < panel de lista 60 < diálogos 70. */
+
+.cf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 48px;
+  padding: 0 1.1rem;
+  border-radius: 0.9rem;
+  border: 2px solid transparent;
+  font-weight: 800;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.cf-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cf-btn--pri {
+  background: #6929ab;
+  color: #fff;
+}
+
+.cf-btn--sec {
+  background: #fff;
+  border-color: #ede0f8;
+  color: #6929ab;
+}
+
+.cf-btn--fantasma {
+  background: transparent;
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cf-btn--chico {
+  min-height: 44px;
+  padding: 0 0.8rem;
+  font-size: 0.85rem;
+}
+
+.cf-btn:focus-visible,
+.cf-icono:focus-visible,
+.cf-fija button:focus-visible,
+.cf-recorte__caja:focus-visible {
+  outline: 3px solid #f2b632;
+  outline-offset: 2px;
+}
+
+.cf-privado {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #2b6b46;
+}
+
+.cf-privado--oscuro {
+  color: #b9f0cf;
+}
+
+/* ── Tutorial ─────────────────────────────── */
+.cf-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(30, 10, 60, 0.6);
+  overflow-y: auto;
+}
+
+.cf-tuto {
+  width: min(100%, 26rem);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  padding: 1.25rem;
+  border-radius: 1.25rem;
+  background: #fff;
+  color: #5b3080;
+  box-shadow: 0 24px 60px rgba(30, 10, 60, 0.35);
+}
+
+.cf-tuto:focus {
+  outline: none;
+}
+
+.cf-tuto h2 {
+  color: #2d0d5a;
+  font-size: 1.3rem;
+  line-height: 1.2;
+  margin-bottom: 0.85rem;
+}
+
+.cf-pasos {
+  display: grid;
+  gap: 0.5rem;
+  margin: 1rem 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.cf-pasos li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.75rem;
+  color: #2d0d5a;
+  font-weight: 700;
+  font-size: 0.92rem;
+  line-height: 1.35;
+}
+
+.cf-pasos__num {
+  flex: 0 0 1.6rem;
+  height: 1.6rem;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: #6929ab;
+  color: #fff;
+  font-size: 0.85rem;
+}
+
+.cf-nota {
+  font-size: 0.85rem;
+  line-height: 1.4;
+  margin-bottom: 0.5rem;
+}
+
+.cf-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.cf-acciones .cf-btn--pri {
+  flex: 1 1 12rem;
+}
+
+/* Mini video: 7s en bucle. Fases: subir foto (0–30%), recortar (30–62%),
+   comparar con el catálogo (62–100%). */
+.cf-anim {
+  position: relative;
+  aspect-ratio: 3 / 2;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: #f5edfc;
+}
+
+.cf-anim__foto {
+  position: absolute;
+  inset: 8% 12%;
+  border-radius: 0.6rem;
+  overflow: hidden;
+  box-shadow: 0 8px 20px rgba(45, 13, 90, 0.2);
+  animation: cf-foto 7s ease-in-out infinite;
+}
+
+.cf-anim__foto svg,
+.cf-anim__mini svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.cf-anim__crop {
+  position: absolute;
+  border: 2px dashed #fff;
+  border-radius: 2px;
+  box-shadow: 0 0 0 999px rgba(30, 10, 60, 0);
+  animation: cf-crop 7s ease-in-out infinite;
+}
+
+.cf-anim__crop i {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: #fff;
+  border-radius: 2px;
+}
+
+.cf-anim__crop i:nth-child(1) { top: -5px; left: -5px; }
+.cf-anim__crop i:nth-child(2) { top: -5px; right: -5px; }
+.cf-anim__crop i:nth-child(3) { bottom: -5px; left: -5px; }
+.cf-anim__crop i:nth-child(4) { bottom: -5px; right: -5px; }
+
+.cf-anim__mini {
+  position: absolute;
+  top: 6%;
+  right: 4%;
+  width: 26%;
+  aspect-ratio: 122 / 98;
+  border: 3px solid #fff;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  box-shadow: 0 6px 16px rgba(45, 13, 90, 0.3);
+  opacity: 0;
+  animation: cf-mini 7s ease-in-out infinite;
+}
+
+.cf-anim__catalogo {
+  position: absolute;
+  left: 5%;
+  right: 33%;
+  top: 12%;
+  bottom: 8%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6%;
+  opacity: 0;
+  animation: cf-catalogo 7s ease-in-out infinite;
+}
+
+.cf-anim__muestra {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 0.5rem;
+  background: #fff;
+  border: 2px solid #ede0f8;
+}
+
+.cf-anim__globo {
+  width: 55%;
+  aspect-ratio: 5 / 6;
+  border-radius: 50% 50% 48% 48%;
+}
+
+.cf-anim__mas {
+  position: absolute;
+  right: 6%;
+  bottom: 6%;
+  width: 1.1rem;
+  height: 1.1rem;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: #fff;
+  border: 1.5px solid #6929ab;
+  color: #6929ab;
+  font-size: 0.8rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.cf-anim__mas.is-elegido {
+  animation: cf-mas 7s ease-in-out infinite;
+}
+
+@keyframes cf-foto {
+  0% { transform: translateY(35%); opacity: 0; }
+  10%, 62% { transform: translateY(0); opacity: 1; }
+  72%, 100% { transform: translateY(0); opacity: 0; }
+}
+
+@keyframes cf-crop {
+  0%, 26% { top: 4%; left: 4%; right: 4%; bottom: 4%; opacity: 0; }
+  32% { top: 4%; left: 4%; right: 4%; bottom: 4%; opacity: 1; box-shadow: 0 0 0 999px rgba(30, 10, 60, 0); }
+  52%, 62% { top: 20%; left: 18%; right: 36%; bottom: 30%; opacity: 1; box-shadow: 0 0 0 999px rgba(30, 10, 60, 0.5); }
+  70%, 100% { top: 20%; left: 18%; right: 36%; bottom: 30%; opacity: 0; box-shadow: 0 0 0 999px rgba(30, 10, 60, 0); }
+}
+
+@keyframes cf-mini {
+  0%, 60% { opacity: 0; transform: translate(-95%, 70%) scale(1.5); }
+  64% { opacity: 1; transform: translate(-95%, 70%) scale(1.5); }
+  76%, 100% { opacity: 1; transform: translate(0, 0) scale(1); }
+}
+
+@keyframes cf-catalogo {
+  0%, 68% { opacity: 0; transform: translateY(12px); }
+  78%, 100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes cf-mas {
+  0%, 84% { background: #fff; color: #6929ab; transform: scale(1); }
+  88% { background: #6929ab; color: #fff; transform: scale(1.35); }
+  92%, 100% { background: #6929ab; color: #fff; transform: scale(1); }
+}
+
+/* Paso que se resalta mientras la animación lo muestra. */
+.cf-pasos li { animation: cf-paso-1 7s step-end infinite; }
+.cf-pasos li:nth-child(2) { animation-name: cf-paso-2; }
+.cf-pasos li:nth-child(3) { animation-name: cf-paso-3; }
+
+@keyframes cf-paso-1 {
+  0% { background: #f5edfc; }
+  30%, 100% { background: transparent; }
+}
+
+@keyframes cf-paso-2 {
+  0% { background: transparent; }
+  30% { background: #f5edfc; }
+  62%, 100% { background: transparent; }
+}
+
+@keyframes cf-paso-3 {
+  0% { background: transparent; }
+  62% { background: #f5edfc; }
+}
+
+/* Sin animaciones: la escena se oculta y quedan los 3 pasos estáticos. */
+@media (prefers-reduced-motion: reduce) {
+  .cf-anim {
+    display: none;
+  }
+
+  .cf-pasos li {
+    animation: none;
+  }
+}
+
+/* ── Recorte ──────────────────────────────── */
+.cf-recorte {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  background: #1a0b2e;
+  color: #fff;
+  color-scheme: dark;
+}
+
+.cf-recorte:focus {
+  outline: none;
+}
+
+.cf-recorte__head {
+  padding: calc(0.75rem + env(safe-area-inset-top, 0px)) 1rem 0.5rem;
+}
+
+.cf-recorte__head h2 {
+  font-size: 1.2rem;
+  line-height: 1.2;
+}
+
+.cf-recorte__head p {
+  margin-top: 0.25rem;
+  font-size: 0.88rem;
+  line-height: 1.35;
+  color: #e9dcf7;
+}
+
+.cf-recorte__escenario {
+  flex: 1;
+  min-height: 0;
+  margin: 0.5rem 1rem;
+  display: grid;
+  place-items: center;
+}
+
+.cf-recorte__estado {
+  max-width: 20rem;
+  text-align: center;
+  font-weight: 700;
+}
+
+.cf-recorte__lienzo {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.cf-recorte__lienzo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.cf-recorte__caja {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 9999px rgba(10, 4, 20, 0.6);
+  cursor: move;
+  touch-action: none;
+}
+
+/* Esquinas: área táctil de 44px y marca visible en L. */
+.cf-recorte__esquina {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  touch-action: none;
+}
+
+.cf-recorte__esquina::after {
+  content: '';
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-color: #fff;
+  border-style: solid;
+  border-width: 0;
+}
+
+.cf-recorte__esquina--nw { top: -22px; left: -22px; cursor: nwse-resize; }
+.cf-recorte__esquina--ne { top: -22px; right: -22px; cursor: nesw-resize; }
+.cf-recorte__esquina--sw { bottom: -22px; left: -22px; cursor: nesw-resize; }
+.cf-recorte__esquina--se { bottom: -22px; right: -22px; cursor: nwse-resize; }
+
+.cf-recorte__esquina--nw::after { top: 18px; left: 18px; border-top-width: 5px; border-left-width: 5px; }
+.cf-recorte__esquina--ne::after { top: 18px; right: 18px; border-top-width: 5px; border-right-width: 5px; }
+.cf-recorte__esquina--sw::after { bottom: 18px; left: 18px; border-bottom-width: 5px; border-left-width: 5px; }
+.cf-recorte__esquina--se::after { bottom: 18px; right: 18px; border-bottom-width: 5px; border-right-width: 5px; }
+
+.cf-recorte__acciones {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  background: #2a1546;
+}
+
+.cf-recorte__acciones .cf-btn--pri {
+  grid-column: 1 / -1;
+  order: -1;
+}
+
+@media (min-width: 640px) {
+  .cf-recorte__acciones {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .cf-recorte__acciones .cf-btn--pri {
+    order: 0;
+  }
+}
+
+/* ── Foto fija (celular) ──────────────────── */
+.cf-fija {
+  position: fixed;
+  right: 0.75rem;
+  /* --cg-bar-h es el alto real de la barra de "Mi lista" (0 si no hay barra). */
+  bottom: calc(var(--cg-bar-h, 0px) + 0.75rem + env(safe-area-inset-bottom, 0px));
+  z-index: 42;
+  width: 112px;
+}
+
+.cf-fija--izq {
+  right: auto;
+  left: 0.75rem;
+}
+
+.cf-fija.is-ampliada {
+  width: min(72vw, 300px);
+}
+
+.cf-fija.is-fuera {
+  display: none;
+}
+
+.cf-fija__foto {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 3px solid #fff;
+  border-radius: 1rem;
+  background: #fff;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(45, 13, 90, 0.35);
+  cursor: zoom-in;
+}
+
+.cf-fija.is-ampliada .cf-fija__foto {
+  cursor: zoom-out;
+}
+
+.cf-fija__foto img {
+  display: block;
+  width: 100%;
+  height: 112px;
+  object-fit: cover;
+}
+
+.cf-fija.is-ampliada .cf-fija__foto img {
+  height: auto;
+  max-height: 50vh;
+  object-fit: contain;
+}
+
+/* × y mover: área táctil de 44px con un círculo visible de 30px en la esquina. */
+.cf-fija__quitar,
+.cf-fija__mover {
+  position: absolute;
+  top: -14px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+
+.cf-fija__quitar::before,
+.cf-fija__mover::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border-radius: 999px;
+  background: #2d0d5a;
+  box-shadow: 0 2px 8px rgba(30, 10, 60, 0.35);
+}
+
+.cf-fija__quitar svg,
+.cf-fija__mover svg {
+  position: relative;
+}
+
+.cf-fija__quitar { right: -14px; }
+.cf-fija__mover { left: -14px; }
+
+.cf-fija__cambiar {
+  width: 100%;
+  margin-top: 0.4rem;
+  box-shadow: 0 6px 16px rgba(45, 13, 90, 0.25);
+}
+
+/* ── Foto fija (escritorio): columna sticky junto a la cuadrícula ── */
+.cf-panel {
+  position: sticky;
+  top: 6rem;
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  border: 2px solid #ede0f8;
+  border-radius: 1rem;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(45, 13, 90, 0.1);
+}
+
+.cf-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #2d0d5a;
+  font-weight: 800;
+}
+
+.cf-icono {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #5b3080;
+  cursor: pointer;
+}
+
+.cf-icono:hover {
+  background: #f5edfc;
+}
+
+.cf-panel__img {
+  display: block;
+  width: 100%;
+  max-height: 55vh;
+  object-fit: contain;
+  border-radius: 0.6rem;
+  background: #faf5ff;
+}
+
+.cf-panel__tip {
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: #5b3080;
+}

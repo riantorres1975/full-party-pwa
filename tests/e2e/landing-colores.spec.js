@@ -1050,3 +1050,243 @@ test('Enter adds the only result and announces it; sold-out or ambiguous results
   await expect(seccion(page).getByRole('status').filter({ hasText: 'Dorado mate está agotado' })).toHaveCount(1);
   await expect(barraLista(page).getByText('1 color elegido')).toBeVisible();
 });
+
+// "Compara con tu foto" (TAREA-019). La foto nunca sale del dispositivo.
+const botonFoto = (page) => seccion(page).getByRole('button', { name: 'Compara con tu foto' });
+const tutorialFoto = (page) => page.getByRole('dialog', { name: 'Compara tu foto con el catálogo' });
+const recorteFoto = (page) => page.getByRole('dialog', { name: 'Recorta tus globos' });
+const fotoFija = (page) => page.getByRole('complementary', { name: 'Tu foto para comparar' });
+
+// PNG de prueba de 800×600 dibujado en el navegador (globos de colores sobre una pared).
+async function pngDePrueba(page) {
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 800;
+    canvas.height = 600;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#f4e9dc';
+    ctx.fillRect(0, 0, 800, 600);
+    [['#e84a8a', 330, 240], ['#f2b632', 420, 210], ['#b48be0', 490, 280], ['#2f7de1', 380, 330]].forEach(([color, x, y]) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, y, 70, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  return { name: 'decoracion.png', mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') };
+}
+
+// Registra las peticiones que podrían llevar la imagen (POST, PUT o PATCH).
+function vigilarEnvios(page) {
+  const envios = [];
+  page.on('request', (request) => {
+    if (['POST', 'PUT', 'PATCH'].includes(request.method())) envios.push(`${request.method()} ${request.url()}`);
+  });
+  return envios;
+}
+
+async function subirFoto(page, { tutorialVisto = true } = {}) {
+  const imagen = await pngDePrueba(page);
+  const selector = page.waitForEvent('filechooser');
+  if (tutorialVisto) await botonFoto(page).click();
+  else await tutorialFoto(page).getByRole('button', { name: 'Entendido, subir foto' }).click();
+  await (await selector).setFiles(imagen);
+  await expect(recorteFoto(page).locator('.cf-recorte__caja')).toBeVisible();
+}
+
+const eventosFoto = (page) => page.evaluate(() => (window.dataLayer ?? [])
+  .map((args) => Array.from(args))
+  .filter(([tipo, nombre]) => tipo === 'event' && String(nombre).startsWith('colores_foto_'))
+  .map(([, nombre, params]) => [nombre, params ?? {}]));
+
+test('"Compara con tu foto" shows the tutorial the first time only and "¿Cómo funciona?" reopens it', async ({ page }) => {
+  await page.route('https://www.googletagmanager.com/**', (route) => route.fulfill({ body: '' }));
+  await page.goto('/#colores');
+  await botonFoto(page).click();
+
+  const tutorial = tutorialFoto(page);
+  await expect(tutorial).toBeVisible();
+  await expect(tutorial.getByRole('listitem')).toHaveText([
+    '1Sube la foto de tu decoración.',
+    '2Recorta solo los globos que quieres, sin paredes ni fondo.',
+    '3Compara con el catálogo y toca + en los colores que se parecen.',
+  ]);
+  await expect(tutorial).toContainText('El color puede verse distinto por la luz o la pantalla. Si tienes dudas, mándanos la foto por WhatsApp.');
+  await expect(tutorial).toContainText('Tu foto no se sube a internet.');
+  // Con prefers-reduced-motion (beforeEach) la animación no se muestra.
+  await expect(tutorial.locator('.cf-anim')).toBeHidden();
+  await expect(tutorial.getByRole('button', { name: 'Entendido, subir foto' })).toBeFocused();
+  expect(await page.evaluate(() => localStorage.getItem('cg-foto-tutorial-visto'))).toBe('1');
+
+  await tutorial.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(tutorial).toBeHidden();
+  await expect(botonFoto(page)).toBeFocused();
+
+  // La segunda vez abre directo el selector de archivos.
+  const selector = page.waitForEvent('filechooser');
+  await botonFoto(page).click();
+  const chooser = await selector;
+  expect(await chooser.element().getAttribute('accept')).toBe('image/*');
+  await expect(tutorial).toBeHidden();
+
+  await seccion(page).getByRole('button', { name: '¿Cómo funciona?' }).click();
+  await expect(tutorial).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tutorial).toBeHidden();
+
+  expect(await eventosFoto(page)).toEqual([
+    ['colores_foto_tutorial', { origen: 'primera_vez' }],
+    ['colores_foto_tutorial', { origen: 'ayuda' }],
+  ]);
+});
+
+test('"Usar toda la foto" pins the photo over the catalog across gamas and searches; × removes it; nothing is uploaded', async ({ page }) => {
+  await page.route('https://www.googletagmanager.com/**', (route) => route.fulfill({ body: '' }));
+  const envios = vigilarEnvios(page);
+  await page.goto('/#colores');
+  await botonFoto(page).click();
+  await subirFoto(page, { tutorialVisto: false });
+
+  const recorte = recorteFoto(page);
+  await expect(recorte).toContainText('Tu foto no se sube a internet.');
+  await recorte.getByRole('button', { name: 'Usar toda la foto' }).click();
+  await expect(recorte).toBeHidden();
+
+  const fija = fotoFija(page);
+  await expect(fija).toBeVisible();
+  const img = fija.locator('img');
+  await expect(img).toHaveAttribute('src', /^blob:/);
+  // Toda la foto (800×600, sin reducir porque es menor a 1600px).
+  await expect.poll(() => img.evaluate((el) => `${el.naturalWidth}x${el.naturalHeight}`)).toBe('800x600');
+
+  await pestana(page, 'Chrome').click();
+  await expect(fija).toBeVisible();
+  await seccion(page).getByRole('searchbox').fill('rojo');
+  await expect(fija).toBeVisible();
+
+  await fija.getByRole('button', { name: 'Quitar tu foto' }).click();
+  await expect(fija).toBeHidden();
+  await expect(botonFoto(page)).toBeFocused();
+
+  expect(await eventosFoto(page)).toEqual([
+    ['colores_foto_tutorial', { origen: 'primera_vez' }],
+    ['colores_foto_subida', { recortada: false }],
+    ['colores_foto_quitada', {}],
+  ]);
+  expect(envios).toEqual([]);
+});
+
+test('"Recortar" crops with pointer and keyboard and pins only the crop; no request carries the image', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('cg-foto-tutorial-visto', '1'));
+  await page.route('https://www.googletagmanager.com/**', (route) => route.fulfill({ body: '' }));
+  const envios = vigilarEnvios(page);
+  await page.goto('/#colores');
+  await subirFoto(page);
+
+  const recorte = recorteFoto(page);
+  const caja = recorte.locator('.cf-recorte__caja');
+  const inicial = await caja.boundingBox();
+
+  // Arrastra la esquina inferior derecha hacia adentro.
+  const esquina = await caja.locator('[data-esquina="se"]').boundingBox();
+  const x = esquina.x + esquina.width / 2;
+  const y = esquina.y + esquina.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 60, y - 40, { steps: 4 });
+  await page.mouse.up();
+  const redimensionada = await caja.boundingBox();
+  expect(redimensionada.width).toBeLessThan(inicial.width - 40);
+  expect(redimensionada.height).toBeLessThan(inicial.height - 25);
+  expect(Math.round(redimensionada.x)).toBe(Math.round(inicial.x));
+
+  // Arrastra el recuadro: cambia de lugar sin cambiar de tamaño.
+  await page.mouse.move(redimensionada.x + 30, redimensionada.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(redimensionada.x + 50, redimensionada.y + 40, { steps: 3 });
+  await page.mouse.up();
+  const movida = await caja.boundingBox();
+  expect(movida.x).toBeGreaterThan(redimensionada.x + 10);
+  expect(Math.round(movida.width)).toBe(Math.round(redimensionada.width));
+
+  // Teclado: flechas mueven, Shift+flechas redimensionan.
+  await caja.focus();
+  await page.keyboard.press('ArrowLeft');
+  const conFlecha = await caja.boundingBox();
+  expect(conFlecha.x).toBeLessThan(movida.x);
+  await page.keyboard.press('Shift+ArrowRight');
+  expect((await caja.boundingBox()).width).toBeGreaterThan(conFlecha.width);
+
+  await recorte.getByRole('button', { name: 'Recortar' }).click();
+  await expect(recorte).toBeHidden();
+  const img = fotoFija(page).locator('img');
+  await expect(img).toHaveAttribute('src', /^blob:/);
+  const ancho = await img.evaluate((el) => el.naturalWidth);
+  expect(ancho).toBeGreaterThan(0);
+  expect(ancho).toBeLessThan(640);
+
+  expect(await eventosFoto(page)).toEqual([['colores_foto_subida', { recortada: true }]]);
+  expect(envios).toEqual([]);
+});
+
+test('"Cancelar" closes the crop without pinning a photo', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('cg-foto-tutorial-visto', '1'));
+  await page.goto('/#colores');
+  await subirFoto(page);
+  await recorteFoto(page).getByRole('button', { name: 'Cancelar' }).click();
+  await expect(recorteFoto(page)).toBeHidden();
+  await expect(fotoFija(page)).toHaveCount(0);
+});
+
+test('on mobile the pinned photo sits above the list bar, expands, switches corners and stays under dialogs', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => localStorage.setItem('cg-foto-tutorial-visto', '1'));
+  await page.goto('/?colores=ES-05#colores');
+  await panelLista(page).getByRole('button', { name: 'Cerrar mi lista' }).click();
+  await subirFoto(page);
+  await recorteFoto(page).getByRole('button', { name: 'Recortar' }).click();
+
+  const fija = fotoFija(page);
+  await expect(fija).toBeVisible();
+  const caja = await fija.boundingBox();
+  const barra = await barraLista(page).boundingBox();
+  expect(caja.y + caja.height).toBeLessThanOrEqual(barra.y);
+  expect(caja.width).toBeGreaterThanOrEqual(96);
+  expect(caja.width).toBeLessThanOrEqual(120);
+  expect(caja.x).toBeGreaterThan(390 / 2);
+
+  await fija.getByRole('button', { name: 'Mover tu foto a la izquierda' }).click();
+  expect((await fija.boundingBox()).x).toBeLessThan(390 / 2);
+
+  await fija.getByRole('button', { name: 'Ampliar tu foto' }).click();
+  await expect(fija.getByRole('button', { name: 'Reducir tu foto' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(fija.getByRole('button', { name: 'Cambiar foto' })).toBeVisible();
+  expect((await fija.boundingBox()).width).toBeGreaterThan(200);
+
+  // Encima de la nieve (z 35) y la barra (40); debajo de los diálogos (70).
+  expect(Number(await fija.evaluate((el) => getComputedStyle(el).zIndex))).toBe(42);
+  await fija.getByRole('button', { name: 'Reducir tu foto' }).click();
+
+  // En el diálogo de un color se puede ver junto a tu recorte.
+  await seccion(page).getByRole('button', { name: /^Ver en grande: Globo Glomex Rojo/ }).first().click();
+  const dialogo = page.getByRole('dialog', { name: 'Rojo' });
+  await dialogo.getByRole('button', { name: /Ver junto a mi foto/ }).click();
+  await expect(dialogo.getByRole('img', { name: 'Tu foto para comparar' })).toBeVisible();
+});
+
+test('on desktop the photo is a sticky panel to the right of the grid', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(() => localStorage.setItem('cg-foto-tutorial-visto', '1'));
+  await page.goto('/#colores');
+  await subirFoto(page);
+  await recorteFoto(page).getByRole('button', { name: 'Usar toda la foto' }).click();
+
+  const fija = fotoFija(page);
+  await expect(fija).toBeVisible();
+  expect(await fija.evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
+  const panel = await fija.boundingBox();
+  const grid = await seccion(page).locator('.cg-grid').boundingBox();
+  expect(panel.x).toBeGreaterThanOrEqual(grid.x + grid.width);
+  await expect(fija.getByRole('button', { name: 'Cambiar foto' })).toBeVisible();
+});
