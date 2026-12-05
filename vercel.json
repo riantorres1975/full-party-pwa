@@ -2,26 +2,25 @@
   "redirects": [
     {
       "source": "/(.*)",
-      "has": [{ "type": "host", "value": "fullpartyuruapan.com.mx" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "fullpartyuruapan.com.mx"
+        }
+      ],
       "destination": "https://www.fullpartyuruapan.com.mx/$1",
       "permanent": true
     }
   ],
   "rewrites": [
-    { "source": "/p/:id", "destination": "/api/product-preview?id=:id" },
     {
-      "source": "/",
-      "has": [
-        { "type": "query", "key": "colores", "value": "(?<colores>.+)" },
-        {
-          "type": "header",
-          "key": "user-agent",
-          "value": ".*(?:facebookexternalhit|[Ff]acebot|[Ww]hats[Aa]pp|[Tt]witterbot|[Ll]inked[Ii]n[Bb]ot|[Ss]lackbot|[Tt]elegram[Bb]ot|[Dd]iscordbot|[Pp]interest|[Aa]pplebot|[Dd]uck[Dd]uck[Bb]ot|[Ee]mbedly|[Qq]uora [Ll]ink [Pp]review|vk[Ss]hare).*"
-        }
-      ],
-      "destination": "/api/colores-preview?colores=:colores"
+      "source": "/p/:id",
+      "destination": "/api/product-preview?id=:id"
     },
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
   ],
   "headers": [
     {
