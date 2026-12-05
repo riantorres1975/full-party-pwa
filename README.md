@@ -25,8 +25,7 @@ PWA para tienda de artículos de fiesta. El cliente navega el catálogo, arma su
 ├── .env                        ← credenciales (no subir a git)
 ├── .env.example                ← plantilla
 ├── vercel.json                 ← headers de seguridad
-├── supabase_setup.sql          ← tablas, RLS y políticas
-├── supabase_rate_limit.sql     ← rate limiting en BD (opcional)
+├── supabase/migrations/        ← esquema (baseline + cambios nuevos)
 │
 ├── public/
 │   ├── manifest.json           ← config PWA
@@ -179,12 +178,7 @@ Las credenciales de Supabase están en **Dashboard → Settings → API**.
 
 ### 3. Crear tablas en Supabase
 
-Ejecuta en **Supabase → SQL Editor**:
-
-1. `supabase_setup.sql` — tablas, índices y políticas RLS
-2. `supabase_rate_limit.sql` — rate limiting en BD (opcional pero recomendado)
-
-Al final de `supabase_setup.sql` hay un paso manual: insertar tu UUID en `public.admins` para darte acceso como administrador.
+Aplica `supabase/migrations/` con la CLI (`supabase link` + `supabase db push`); ver `INSTALACION.md`. Los SQL antiguos están en `supabase/legacy/` y no deben ejecutarse.
 
 ### 4. Habilitar Realtime
 

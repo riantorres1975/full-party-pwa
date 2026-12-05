@@ -26,3 +26,6 @@ Thumbs.db
 
 # Respaldos locales del catálogo V1 (datos, no código)
 backups/
+
+# Snapshots del esquema vivo (TAREA-008): pueden contener correos y detalles internos
+supabase/inspect/snapshot-*.json

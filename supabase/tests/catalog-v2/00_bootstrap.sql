@@ -2,7 +2,8 @@
 -- NO es parte del repo; solo existe para el harness de pruebas local.
 -- El harness recrea la base en cada corrida (no necesita ser idempotente).
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE SCHEMA IF NOT EXISTS extensions;
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
 
 CREATE SCHEMA IF NOT EXISTS auth;
 CREATE TABLE IF NOT EXISTS auth.users (
@@ -31,5 +32,23 @@ END;
 $$;
 
 CREATE PUBLICATION supabase_realtime;
+
+-- Storage mínimo (en Supabase lo crea storage-api). El baseline inserta el
+-- bucket productos-imagenes y crea políticas sobre storage.objects.
+CREATE SCHEMA IF NOT EXISTS storage;
+CREATE TABLE IF NOT EXISTS storage.buckets (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  public BOOLEAN DEFAULT false,
+  file_size_limit BIGINT,
+  allowed_mime_types TEXT[]
+);
+CREATE TABLE IF NOT EXISTS storage.objects (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  bucket_id TEXT REFERENCES storage.buckets(id),
+  name TEXT,
+  owner UUID
+);
+ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
 
 SELECT 'bootstrap ok' AS status;

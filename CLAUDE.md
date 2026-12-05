@@ -46,8 +46,9 @@ Admin access: Supabase Auth session + RBAC. `PermissionsContext` reads the role 
 ### Database
 
 - Security relies on RLS and on `SECURITY DEFINER` RPCs.
-- `supabase/migrations/` is the timestamped migration history. SQL tests are in `supabase/tests/catalog-v2/`.
-- The root `*.sql` files (`001_…`–`011_…`, `supabase_*.sql`) are older or one-off scripts. Their relation to `migrations/` is **not yet reconciled**. Don't assume they reflect the live schema.
+- `supabase/migrations/` starts with `20261204200000_baseline_live_schema.sql`, generated from the live schema (TAREA-008). Add new changes as new migrations after it. SQL tests are in `supabase/tests/catalog-v2/` (PG17).
+- Old SQL scripts are archived in `supabase/legacy/` (see its README). Never run them; `008_catalog_rollback.DO_NOT_RUN.sql` would destroy catalog v2.
+- Live schema snapshots: `supabase/inspect/` (read-only queries; outputs are git-ignored).
 - Catalog v2 design docs: `docs/catalog-v2/PHASE_*.md`.
 
 ### Serverless / hosting

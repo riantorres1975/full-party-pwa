@@ -1,5 +1,8 @@
 #!/bin/sh
-# Harness: aplica estado actual + migraciones V2 + casos de prueba.
+# Harness: aplica el baseline del esquema vivo + datos demo + casos de prueba.
+# Desde TAREA-008 el esquema sale de supabase/migrations/ (baseline). Los SQL
+# históricos están en supabase/legacy/ y solo se usan aquí como datos demo.
+# Requiere PostgreSQL 17 (el baseline usa el privilegio MAINTAIN).
 set -e
 
 cd /repo
@@ -7,42 +10,25 @@ cd /repo
 echo "== 00_bootstrap.sql"
 psql -U postgres -d catalog_test -v ON_ERROR_STOP=1 -q -f /harness/00_bootstrap.sql
 
-for f in \
-  supabase_setup.sql \
-  supabase_profiles_migration.sql \
-  supabase_invites_migration.sql \
-  supabase_pagos_migration.sql \
-  supabase_rate_limit.sql \
-  supabase_inventario_migration.sql \
-  supabase_productos_mayoreo_migration.sql \
-  supabase_catalog_scalability.sql \
-  supabase_security_fixes.sql \
-  supabase_security_hardening.sql \
-  supabase_order_integrity.sql \
-  supabase_public_order_rpc.sql \
-  supabase_order_idempotency.sql \
-  supabase_category_config.sql
-do
-  echo "== $f"
-  psql -U postgres -d catalog_test -v ON_ERROR_STOP=1 -q -f "/repo/$f"
+# Esquema: todas las migraciones vigentes, en orden de versión.
+for f in $(ls /repo/migrations/*.sql | sort); do
+  echo "== migrations/$(basename "$f")"
+  psql -U postgres -d catalog_test -v ON_ERROR_STOP=1 -q -1 -f "$f"
 done
-echo "== ESTADO ACTUAL (V1) APLICADO OK"
+echo "== ESQUEMA (BASELINE) APLICADO OK"
 
-for f in \
-  001_catalog_backup_and_cleanup.sql \
-  002_catalog_schema.sql \
-  003_catalog_constraints_indexes.sql \
-  004_catalog_rls.sql \
-  005_catalog_functions.sql \
-  006_catalog_seed.sql \
-  009_catalog_rls_policy_optimization.sql \
-  010_catalog_bulk_operations.sql \
-  011_catalog_glomex_pricing.sql
-do
-  echo "== $f"
-  psql -U postgres -d catalog_test -v ON_ERROR_STOP=1 -q -f "/repo/$f"
+# Datos demo que esperan las pruebas (semilla y precios Glomex del catálogo V2).
+for f in 006_catalog_seed.sql 011_catalog_glomex_pricing.sql; do
+  echo "== legacy/root/$f (datos demo)"
+  psql -U postgres -d catalog_test -v ON_ERROR_STOP=1 -q -f "/repo/legacy/$f"
 done
-echo "== MIGRACIONES V2 APLICADAS OK"
+echo "== DATOS DEMO APLICADOS OK"
+
+echo "== 96_grants_hardening.sql"
+psql -U postgres -d catalog_test -v ON_ERROR_STOP=1 -f /harness/96_grants_hardening.sql
+
+echo "== 97_configuracion_public_select.sql"
+psql -U postgres -d catalog_test -v ON_ERROR_STOP=1 -f /harness/97_configuracion_public_select.sql
 
 echo "== 98_test_cases_a.sql"
 psql -U postgres -d catalog_test -v ON_ERROR_STOP=1 -q -f /harness/98_test_cases_a.sql

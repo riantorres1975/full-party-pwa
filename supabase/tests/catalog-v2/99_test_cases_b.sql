@@ -199,6 +199,11 @@ DECLARE
   v_folio TEXT;
   v_pedido RECORD;
 BEGIN
+  -- Desde el baseline (TAREA-008) la tabla V1 productos ya no existe.
+  IF to_regclass('public.productos') IS NULL THEN
+    RAISE NOTICE 'SKIP K: la tabla V1 productos no existe (eliminada por 007)';
+    RETURN;
+  END IF;
   SELECT id INTO v_producto FROM public.productos WHERE activo = true LIMIT 1;
   IF v_producto IS NULL THEN
     RAISE NOTICE 'SKIP K: no hay productos V1 en esta base de prueba';
@@ -251,12 +256,17 @@ DO $$
 DECLARE n INT;
 BEGIN
   -- L0b: anon no puede leer los respaldos internos.
-  BEGIN
-    PERFORM count(*) FROM public.productos_backup_v1;
-    RAISE EXCEPTION 'FAIL L0b: anon leyó productos_backup_v1';
-  EXCEPTION WHEN insufficient_privilege THEN
-    RAISE NOTICE 'PASS L0b: anon no lee respaldos internos';
-  END;
+  -- El baseline (TAREA-008) no incluye las tablas de respaldo.
+  IF to_regclass('public.productos_backup_v1') IS NULL THEN
+    RAISE NOTICE 'SKIP L0b: productos_backup_v1 no existe en esta base';
+  ELSE
+    BEGIN
+      PERFORM count(*) FROM public.productos_backup_v1;
+      RAISE EXCEPTION 'FAIL L0b: anon leyó productos_backup_v1';
+    EXCEPTION WHEN insufficient_privilege THEN
+      RAISE NOTICE 'PASS L0b: anon no lee respaldos internos';
+    END;
+  END IF;
 
   -- L1: anon no puede leer inventario
   BEGIN

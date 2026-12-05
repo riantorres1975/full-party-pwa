@@ -18,7 +18,7 @@
 // LIMITACIÓN RLS: con la anon key solo se leen productos activos
 // (policy productos_public_select: activo = true). Para un respaldo total
 // (incluye productos inactivos) define SUPABASE_SERVICE_ROLE_KEY o ejecuta en
-// el SQL Editor de Supabase: 001_catalog_backup_and_cleanup.sql, que crea la
+// el SQL Editor de Supabase: supabase/legacy/root/001_catalog_backup_and_cleanup.sql, que crea la
 // tabla `productos_backup_v1` dentro de la base (respaldo autoritativo).
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -98,7 +98,7 @@ async function main() {
     warnings.push(
       'Respaldo con anon key: RLS solo permite leer productos activos. ' +
       'Los inactivos NO están incluidos. Para respaldo total usa ' +
-      'SUPABASE_SERVICE_ROLE_KEY o el backup en base de datos (001_catalog_backup_and_cleanup.sql).',
+      'SUPABASE_SERVICE_ROLE_KEY o el backup en base de datos (supabase/legacy/root/001_catalog_backup_and_cleanup.sql).',
     );
   }
 

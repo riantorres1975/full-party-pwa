@@ -1,3 +1,11 @@
+-- ███ NO EJECUTAR · ARCHIVADO EN TAREA-008 (2026-12-04) ███
+-- Este rollback es obsoleto y peligroso: borraría todo el catálogo v2
+-- (importado y normalizado el 2026-07-28) y recrearía public.productos sin
+-- PK ni RLS. La fuente de verdad del esquema es la migración baseline de
+-- supabase/migrations/. Para revertir cambios usa backups/PITR de Supabase o
+-- una migración nueva hacia adelante. Ver supabase/legacy/README.md.
+-- La transacción de abajo aborta de inmediato por diseño.
+
 -- ═══════════════════════════════════════════════════════════════════════════
 -- 008 — ROLLBACK DE EMERGENCIA DEL CATÁLOGO V2
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -18,6 +26,12 @@
 -- ═══════════════════════════════════════════════════════════════════════════
 
 BEGIN;
+
+DO $$
+BEGIN
+  RAISE EXCEPTION '008_catalog_rollback está archivado y NO debe ejecutarse (TAREA-008)';
+END;
+$$;
 
 -- ── 1. Restaurar la tabla V1 desde el respaldo ──────────────────────────────
 DO $$
