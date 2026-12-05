@@ -297,3 +297,17 @@ Registro de tareas asignadas, decisiones y aprobaciones del dueño. Formato: ver
   - Pausa del escaparate solo con mouse (pointerType).
   - Pestaña activa sin subrayado durante la búsqueda.
 - 017: el Tech Lead corrió `npm ci` con el servidor detenido. Resultado: vite 7.3.8 y `npm audit` en 0. Al detener el servidor de desarrollo, Vite y el preview de TAREA-029 seguían vivos (PIDs 19308 y 9072) y se terminaron a mano.
+
+## 2026-12-04 · Publicación de la ronda (Tech Lead)
+- Commits: 19f2a9c (db), 6196daf (sitio) y 275d0e6 (middleware), en main con aprobación del dueño ("Si subelo" / "Subelo directo").
+- La preview de Vercel no se pudo abrir: la CLI local está logueada en otra cuenta (riverawebdev), no en la del proyecto (riantorres1975), y la preview está protegida.
+- Encontrado en producción: el rewrite `has` de vercel.json no aplica a "/" porque index.html se sirve antes desde el filesystem. Se reemplazó por Routing Middleware (`middleware.js`, con test).
+- Verificado en producción:
+  - WhatsApp recibe og:title "Propuesta de colores", la descripción con nombres y la foto del primer color.
+  - iPhone/Googlebot reciben la SPA y la home da 200.
+  - Están presentes #temporada, el gorro, la nieve y la guirnalda; hay 0 enlaces a /catalogo.
+  - El mensaje de WhatsApp con varias medidas sale correcto y no hay errores de JS.
+- Pendiente:
+  - El hero todavía dice "haz tu pedido en línea".
+  - El dueño debe probar invitar a un usuario y cambiarle el rol (TAREA-029).
+  - El dueño debe revisar los nombres de los 28 productos navideños.
