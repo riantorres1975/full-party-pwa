@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'full-party';
-const CACHE_VERSION = 'v4';
+const CACHE_VERSION = 'v5';
 const APP_CACHE = `${CACHE_PREFIX}-app-${CACHE_VERSION}`;
 const ASSET_CACHE = `${CACHE_PREFIX}-assets-${CACHE_VERSION}`;
 const IMAGE_CACHE = `${CACHE_PREFIX}-images-${CACHE_VERSION}`;
@@ -14,6 +14,7 @@ const PRECACHE_ASSETS = [
   '/favicon.ico',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
+  '/icons/logo-96.webp',
   '/fonts/fredoka-one.woff2',
   '/fonts/nunito-latin-400-normal.woff2',
   '/fonts/nunito-latin-700-normal.woff2',

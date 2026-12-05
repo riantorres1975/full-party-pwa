@@ -6,6 +6,8 @@ import AppErrorBoundary from './components/ui/AppErrorBoundary';
 import { buildCatalogCategoryMeta } from './utils/catalogSeo';
 import { buildRouteStructuredData } from './utils/structuredData';
 import { trackPageView } from './utils/analytics';
+import { CATALOGO_PWA_ACTIVO } from './data/siteLinks';
+import TemporadaAmbiente from './components/temporada/TemporadaAmbiente';
 
 const LandingPage       = lazy(() => import('./pages/LandingPage'));
 const PublicCatalogRoute = lazy(() => import('./routes/PublicCatalogRoute'));
@@ -149,7 +151,10 @@ const PAGE_META = {
   },
   '/como-funciona': {
     title:       `¿Cómo hacer un pedido? | ${SITE_NAME}`,
-    description: 'Aprende cómo pedir al mayoreo en Full Party Uruapan en 4 pasos: navega el catálogo, agrega al carrito, revisa y envía por WhatsApp. Atención para decoradores y revendedores.',
+    // TAREA-027: sin catálogo PWA se describe el pedido por el Catálogo de colores.
+    description: CATALOGO_PWA_ACTIVO
+      ? 'Aprende cómo pedir al mayoreo en Full Party Uruapan en 4 pasos: navega el catálogo, agrega al carrito, revisa y envía por WhatsApp. Atención para decoradores y revendedores.'
+      : 'Aprende cómo pedir en Full Party Uruapan en 4 pasos: elige tus colores de globos Glomex, indica medida y cantidad, y envía tu lista por WhatsApp. Atención para decoradores y revendedores.',
     canonical:   `${SITE_URL}/como-funciona`,
   },
   '/destacados': {
@@ -255,7 +260,7 @@ function RouterEffects() {
 
   // PWA instalada: redirigir al catálogo si se abre en modo standalone
   useEffect(() => {
-    if (location.pathname !== '/') return;
+    if (!CATALOGO_PWA_ACTIVO || location.pathname !== '/') return; // ponytail: catálogo PWA desactivado (TAREA-020)
     const standalone =
       window.matchMedia('(display-mode: standalone)').matches ||
       window.navigator.standalone;
@@ -376,6 +381,7 @@ export default function AppRouter() {
       <LanguageProvider>
         <CatalogSeoProvider>
           <RouterEffects />
+          <TemporadaAmbiente />
           <AppErrorBoundary>
             <Routes>
           <Route

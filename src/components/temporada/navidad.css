@@ -1,0 +1,149 @@
+/* Temporada navideña (TAREA-031). Este CSS solo se descarga en temporada,
+   junto con los componentes perezosos de src/components/temporada/. */
+
+/* ── Nieve: overlay sin eventos, debajo del header (z 50), la barra de colores (40/45) y los modales ── */
+.fp-nieve {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+
+.fp-copo {
+  position: absolute;
+  top: -2rem;
+  left: var(--x);
+  font-size: var(--size);
+  line-height: 1;
+  opacity: var(--o);
+  color: #a9c8ec;
+  text-shadow: 0 0 2px rgba(64, 112, 170, 0.45);
+  animation: fp-caer var(--dur) linear var(--delay) infinite;
+  will-change: transform;
+}
+
+.fp-copo > span {
+  display: block;
+  animation: fp-mecer calc(var(--dur) / 3) ease-in-out var(--delay) infinite alternate;
+}
+
+@keyframes fp-caer {
+  to { transform: translate3d(0, calc(100vh + 4rem), 0) rotate(240deg); }
+}
+
+@keyframes fp-mecer {
+  from { transform: translateX(calc(var(--drift) * -1)); }
+  to { transform: translateX(var(--drift)); }
+}
+
+@media (max-width: 640px) {
+  .fp-copo:nth-child(n + 16) { display: none; }
+}
+
+/* ── Gorro de Santa sobre el logo ── */
+.fp-gorro {
+  position: absolute;
+  left: -11px;
+  top: -15px;
+  width: 37px;
+  height: auto;
+  pointer-events: none;
+  transform: rotate(-24deg);
+  transform-origin: 70% 85%;
+  filter: drop-shadow(0 2px 2px rgba(80, 10, 20, 0.25));
+}
+
+/* ── Guirnalda de luces en el borde del header ── */
+.fp-guirnalda {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -9px;
+  height: 14px;
+  display: flex;
+  justify-content: space-around;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.fp-guirnalda::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: #2f5d3a;
+  opacity: 0.55;
+}
+
+.fp-foco {
+  position: relative;
+  width: 7px;
+  height: 10px;
+  margin-top: 2px;
+  border-radius: 45% 45% 50% 50% / 35% 35% 65% 65%;
+  background: var(--foco, #e11d48);
+  box-shadow: 0 0 6px 1px var(--foco, #e11d48);
+}
+
+.fp-foco:nth-child(4n + 2) { --foco: #f5b301; }
+.fp-foco:nth-child(4n + 3) { --foco: #16a34a; }
+.fp-foco:nth-child(4n + 4) { --foco: #2563eb; }
+
+@media (max-width: 640px) {
+  .fp-foco:nth-child(even) { display: none; }
+}
+
+/* ── Destellos junto a la barra de los títulos de sección (la barra es aria-hidden) ── */
+html[data-temporada='navidad'] .lp-title-bar {
+  position: relative;
+  overflow: visible;
+}
+
+html[data-temporada='navidad'] .lp-title-bar::before,
+html[data-temporada='navidad'] .lp-title-bar::after {
+  content: '✦';
+  position: absolute;
+  top: 50%;
+  font-size: 15px;
+  line-height: 1;
+  color: #d99a00;
+  transform: translateY(-50%);
+}
+
+html[data-temporada='navidad'] .lp-title-bar::before { left: -22px; }
+html[data-temporada='navidad'] .lp-title-bar::after { right: -22px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .fp-gorro { animation: fp-balanceo 3.2s ease-in-out infinite alternate; }
+
+  .fp-foco { animation: fp-parpadeo 1.6s ease-in-out infinite alternate; }
+  .fp-foco:nth-child(3n + 2) { animation-delay: -0.55s; }
+  .fp-foco:nth-child(3n + 3) { animation-delay: -1.1s; }
+
+  html[data-temporada='navidad'] .lp-title-bar::before,
+  html[data-temporada='navidad'] .lp-title-bar::after {
+    animation: fp-destello 2.4s ease-in-out infinite alternate;
+  }
+  html[data-temporada='navidad'] .lp-title-bar::after { animation-delay: -1.2s; }
+}
+
+@keyframes fp-balanceo {
+  from { transform: rotate(-28deg); }
+  to { transform: rotate(-18deg); }
+}
+
+@keyframes fp-parpadeo {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+
+@keyframes fp-destello {
+  from { opacity: 0.35; transform: translateY(-50%) scale(0.75); }
+  to { opacity: 1; transform: translateY(-50%) scale(1.1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-nieve { display: none; }
+}

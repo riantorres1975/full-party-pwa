@@ -8,6 +8,7 @@ import { usePermission } from '../../../hooks/usePermission';
 import { useConfirm } from '../../../hooks/useConfirm';
 import ConfirmModal from '../../../components/ui/ConfirmModal';
 import DataErrorState from '../../../components/admin/DataErrorState';
+import ColoresAgotadosSection from './components/ColoresAgotadosSection';
 
 function Section({ icon: Icon, title, children }) {
   return (
@@ -272,6 +273,8 @@ export default function TiendaPage() {
       </Section>
 
       </fieldset>
+
+      <ColoresAgotadosSection canEdit={canEdit} />
 
       {canEdit && isDirty && (
         <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] z-10 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-admin-border bg-admin-card p-3 shadow-card lg:bottom-0">

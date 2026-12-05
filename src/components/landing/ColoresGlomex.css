@@ -9,7 +9,7 @@
   --cg-bar-h: 0px;
 }
 
-.cg-section :is(a, button, input):focus-visible {
+.cg-section :is(a, button, input, select):focus-visible {
   outline: 2px solid var(--cg-accent);
   outline-offset: 3px;
 }
@@ -282,31 +282,6 @@
   font-size: 0.9rem;
 }
 
-.cg-empty__found {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
-  font-weight: 700;
-}
-
-.cg-empty__gama {
-  min-height: 44px;
-  padding: 0 1rem;
-  border-radius: 999px;
-  border: 2px solid var(--cg-accent);
-  background: #fff;
-  color: var(--cg-accent);
-  font-weight: 800;
-  font-size: 0.88rem;
-  cursor: pointer;
-}
-
-.cg-empty__gama:hover {
-  background: #f5edfc;
-}
 
 .cg-note {
   margin-top: 1rem;
@@ -906,4 +881,263 @@ html.has-colores-bar .lp-page-shell {
   color: #0e7a43;
   font-size: 0.85rem;
   font-weight: 800;
+}
+
+/* Colores agotados (TAREA-022) */
+.cg-card__agotado {
+  position: absolute;
+  top: 0.55rem;
+  left: 0.55rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: #2d0d5a;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+.cg-card.is-agotado .cg-card__photo img {
+  opacity: 0.55;
+}
+
+.cg-card__pick:disabled {
+  color: #8a7a9c;
+  cursor: not-allowed;
+}
+
+.cg-card__pick:disabled::before {
+  border-color: #c9b8db;
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.cg-dialog__toggle:disabled {
+  border-color: #c9b8db;
+  background: #f3ecfa;
+  color: #5b3080;
+  cursor: not-allowed;
+}
+
+.cg-dialog__state.is-agotado,
+.cg-row__agotado {
+  color: #9d174d;
+  font-weight: 800;
+}
+
+.cg-row__agotado {
+  font-size: 0.78rem;
+  line-height: 1.25;
+}
+
+/* Medida y cantidad por color (TAREA-021): segunda línea de la fila. */
+.cg-row {
+  flex-wrap: wrap;
+}
+
+.cg-row__opts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  width: 100%;
+  padding: 0.35rem 0.25rem 0.15rem 0.1rem;
+}
+
+.cg-opt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.cg-opt__label {
+  color: var(--cg-body);
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.cg-opt__fixed {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.15rem;
+  min-height: 44px;
+  margin: 0;
+}
+
+.cg-opt__fixed .cg-opt__label {
+  line-height: 1;
+}
+
+.cg-opt__fixed strong {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--cg-head);
+  font-size: 0.95rem;
+}
+
+.cg-opt__select {
+  min-width: 5.5rem;
+  min-height: 44px;
+  padding: 0 0.6rem;
+  border: 2px solid var(--cg-border);
+  border-radius: 0.75rem;
+  background: #fff;
+  color: var(--cg-head);
+  font-weight: 800;
+  font-size: 1rem;
+}
+
+.cg-stepper {
+  display: flex;
+  align-items: stretch;
+  border: 2px solid var(--cg-border);
+  border-radius: 0.75rem;
+  background: #fff;
+  overflow: hidden;
+}
+
+.cg-stepper__btn {
+  width: 44px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: #faf5ff;
+  color: var(--cg-accent);
+  cursor: pointer;
+}
+
+.cg-stepper__btn[aria-disabled='true'] {
+  color: #b9a7cc;
+  cursor: not-allowed;
+}
+
+.cg-stepper__input {
+  width: 5.5rem;
+  min-height: 44px;
+  padding: 0 0.25rem;
+  border: 0;
+  border-left: 1px solid var(--cg-border);
+  border-right: 1px solid var(--cg-border);
+  background: #fff;
+  color: var(--cg-head);
+  font-weight: 800;
+  font-size: 1rem;
+  text-align: center;
+}
+
+.cg-stepper__input::placeholder {
+  color: #6f4d91;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.cg-section .cg-stepper__btn:focus-visible,
+.cg-section .cg-stepper__input:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Varias medidas por color (TAREA-028): una línea por medida dentro de la fila. */
+.cg-row__lineas {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.cg-row__lineas .cg-row__opts + .cg-row__opts {
+  border-top: 1px dashed var(--cg-border);
+  margin-top: 0.35rem;
+  padding-top: 0.5rem;
+}
+
+.cg-row__quitar-linea {
+  align-self: flex-end;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #9d174d;
+  cursor: pointer;
+}
+
+.cg-row__quitar-linea:hover {
+  background: #fdf2f8;
+}
+
+.cg-row__agregar {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 44px;
+  margin-top: 0.15rem;
+  padding: 0 0.6rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--cg-accent);
+  font-weight: 800;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.cg-row__agregar:hover {
+  background: #faf5ff;
+}
+
+.cg-sheet__resumen {
+  margin: 0 0 0.25rem;
+  color: var(--cg-body);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* La sección es siempre clara: evita controles nativos oscuros con color-scheme dark */
+.cg-section,
+.cg-sheet {
+  color-scheme: light;
+}
+
+/* Búsqueda en todas las gamas (TAREA-030). */
+.cg-search {
+  padding-right: 0.2rem;
+}
+
+.cg-search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.cg-search__clear {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cg-body);
+  cursor: pointer;
+}
+
+.cg-search__clear:hover {
+  background: #f5edfc;
+}
+
+/* Mientras hay búsqueda ninguna pestaña filtra: la activa se ve solo contorneada. */
+.cg-tabs.is-buscando .cg-tab[aria-selected='true'] {
+  text-decoration: none;
+  background: #fff;
+  color: var(--cg-accent);
 }

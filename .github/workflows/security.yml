@@ -47,6 +47,13 @@ jobs:
           # navegación a api.whatsapp.com, nunca sale tráfico real.
           VITE_WHATSAPP_NUMBER: "521234567890"
 
+      - name: Admin E2E tests (mocked)
+        run: npm run test:e2e:admin-mock
+        env:
+          VITE_SUPABASE_URL: https://placeholder.supabase.co
+          VITE_SUPABASE_ANON_KEY: placeholder
+          VITE_WHATSAPP_NUMBER: "521234567890"
+
       - name: Upload E2E failure artifacts
         if: failure()
         uses: actions/upload-artifact@v6

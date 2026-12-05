@@ -22,6 +22,18 @@
         } else {
           document.documentElement.classList.add('fp-skip-boot');
         }
+        // Landing top: preload the hero image (LCP). srcset/sizes must match HeroPartyStage.jsx exactly.
+        // Skipped with a hash (e.g. /#colores): the page scrolls past the hero, so it would only compete.
+        // No href on purpose: browsers without imagesrcset skip it instead of downloading the 1280 copy.
+        if (isLandingTop) {
+          var hero = document.createElement('link');
+          hero.rel = 'preload';
+          hero.as = 'image';
+          hero.setAttribute('imagesrcset', '/landing-globos-640.webp 640w, /landing-globos.webp 1280w');
+          hero.setAttribute('imagesizes', '(min-width: 1180px) 550px, (min-width: 880px) 46vw, calc(100vw - 72px)');
+          hero.setAttribute('fetchpriority', 'high');
+          document.head.appendChild(hero);
+        }
         // Preload only the first visible row to avoid competing with the LCP image.
         if (pathname.startsWith('/catalogo')) {
           try {
@@ -426,7 +438,7 @@
           "name": "¿Cómo hago un pedido en Full Party Uruapan?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Navega nuestro catálogo digital en fullpartyuruapan.com.mx, agrega los productos al carrito y envía tu pedido directo a nuestro WhatsApp al +52 452 104 0377 con un solo clic. También puedes visitar cualquiera de nuestras dos sucursales en Uruapan."
+            "text": "Para globos de colores, abre el Catálogo de colores en fullpartyuruapan.com.mx, elige tus colores Glomex con medida y cantidad, y envía tu lista a nuestro WhatsApp al +52 452 104 0377. Para otros productos, escríbenos por WhatsApp. También puedes visitar cualquiera de nuestras dos sucursales en Uruapan."
           }
         },
         {

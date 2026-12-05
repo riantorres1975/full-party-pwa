@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { C } from '../styles/tokens';
@@ -6,13 +6,18 @@ import { WaIcon } from './icons/SocialIcons';
 import Button from './ui/Button';
 import { trackEvent } from '../utils/analytics';
 import { buildContactWhatsAppUrl } from '../data/siteContact';
+import { CATALOGO_PWA_ACTIVO } from '../data/siteLinks';
+import { useTemporada } from '../hooks/landing/useTemporada';
 import './PublicSiteHeader.css';
 
-const BUSINESS_NAME = import.meta.env.VITE_NOMBRE_NEGOCIO || 'Full Party';
+// Decoración navideña: solo se descarga en temporada (src/data/temporada.js).
+const GorroSanta = lazy(() => import('./temporada/NavidadHeader').then((m) => ({ default: m.GorroSanta })));
+const GuirnaldaLuces = lazy(() => import('./temporada/NavidadHeader').then((m) => ({ default: m.GuirnaldaLuces })));
+
 const WHATSAPP_URL = buildContactWhatsAppUrl('Hola, vi su página web y quiero ayuda para cotizar un pedido');
 
 const NAV_LINKS = [
-  { label: 'Catálogo', href: '/catalogo' },
+  ...(CATALOGO_PWA_ACTIVO ? [{ label: 'Catálogo', href: '/catalogo' }] : []),
   { label: 'Colores', href: '/#colores', hash: true },
   { label: 'Destacados', href: '/destacados' },
   { label: 'Cómo comprar', href: '/como-funciona' },
@@ -32,6 +37,7 @@ function NavItem({ link, ...props }) {
 export default function PublicSiteHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuToggleRef = useRef(null);
+  const navidad = useTemporada() === 'navidad';
 
   const closeMenu = () => setMenuOpen(false);
 
@@ -47,11 +53,11 @@ export default function PublicSiteHeader() {
         <Link
           to="/"
           onClick={closeMenu}
-          aria-label={`Inicio de ${BUSINESS_NAME}`}
-          className="flex items-center gap-3 min-w-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2"
+          className={`${navidad ? 'relative ' : ''}flex items-center gap-3 min-w-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2`}
         >
+          {navidad && <Suspense fallback={null}><GorroSanta /></Suspense>}
           <img
-            src="/icons/icon-192.png"
+            src="/icons/logo-96.webp"
             alt=""
             width="44"
             height="44"
@@ -61,6 +67,8 @@ export default function PublicSiteHeader() {
           <div className="lp-main-nav-brand min-w-0 leading-none">
             <span className="lp-main-nav-title font-display text-2xl block">
               <span className="lp-brand-full">Full</span>
+              {/* Espacio real con ancho cero: el nombre accesible queda "Full Party" sin mover el diseño. */}
+              <span className="lp-brand-gap"> </span>
               <span className="lp-brand-party">Party</span>
             </span>
             <span className="lp-main-nav-subtitle text-[10px] font-black tracking-widest uppercase">
@@ -138,6 +146,7 @@ export default function PublicSiteHeader() {
           Contactar por WhatsApp
         </Button>
       </div>
+      {navidad && <Suspense fallback={null}><GuirnaldaLuces /></Suspense>}
     </nav>
   );
 }

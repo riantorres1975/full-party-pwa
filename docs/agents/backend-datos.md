@@ -59,3 +59,117 @@ No existe una fuente de verdad única. El esquema real resulta de: (a) SQL de la
 
 - Pruebas: no aplica (tarea solo de lectura; no se cambió lógica). No se corrió `npm test` ni ningún SQL.
 - Estado: listo para revisión. La recomendación de consolidación queda pendiente de decisión del dueño.
+
+## 2026-12-04 · [TAREA-022c] Migración RLS para `configuracion.colores_agotados` (solo archivo, NO aplicada)
+- Pedido por: Tech Lead
+- Archivos: supabase/migrations/20261204120000_configuracion_colores_agotados.sql (nuevo), supabase/tests/catalog-v2/97_configuracion_public_select.sql (nuevo), supabase/tests/catalog-v2/run_all.sh, supabase/tests/catalog-v2/README.md
+- Cambio: la migración recrea `configuracion_public_select` (DROP POLICY IF EXISTS y CREATE, en una transacción) para anon y authenticated con las claves `anuncio`, `pedidos_habilitados`, `catalogo_categorias` y `colores_agotados`. No cambia grants: `supabase_category_config.sql` ya otorga SELECT a anon. El test SQL comprueba que anon lee las 4 claves públicas, no lee una clave privada y no puede escribir `colores_agotados`. El harness aplica la migración y el test después de las V2.
+- Pruebas: harness SQL → **no ejecutado**. El daemon de Docker no está corriendo (`failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine`). No se ejecutó SQL contra Supabase.
+- Estado: listo para revisión. Aplicarla en producción requiere aprobación del dueño.
+
+## 2026-12-04 · [TAREA-006] `api/product-preview.js` al catálogo v2
+- Pedido por: Tech Lead
+- Archivos: api/product-preview.js, tests/productPreview.test.js
+- Cambio: la consulta pasa de `/rest/v1/productos` (eliminada por `007`) a `/rest/v1/catalog_products?slug=eq.<slug>&active=eq.true`, con las columnas slug, name, short_description, description, main_image_url, seo_title, seo_description y active. Lo permite la política `catalog_products_public_select` (anon, `active = true`) de `004`/`009` y su `GRANT SELECT ... TO anon`; no hace falta una política nueva. `mapCatalogProduct()` adapta la fila al formato del constructor de HTML, que no cambió: el id es el slug, porque el catálogo abre productos con `?producto=<slug>` (`publicCatalogModel.js`). Se mantienen el escape de HTML y la detección de crawlers. El precio ya no se publica, porque en v2 vive por presentación con escalones, así que `offers` y `product:price:*` ya no salen.
+- Hallazgos: nada en `src` genera hoy links `/p/:id`. `buildProductShareUrl` (`src/utils/productSeo.js`) no tiene llamadas. Los links `/p/<id numérico V1>` antiguos caen en la vista previa genérica con 404. El esquema de `catalog_products` y su RLS no están en `supabase/migrations/`, solo en los SQL de la raíz (TAREA-008).
+- Pruebas: `node --test tests/productPreview.test.js tests/coloresPreview.test.js` → 15/15 pasaron. Se agregaron tests de `mapCatalogProduct` y del handler con un `fetch` simulado, que verifican la ruta, `slug=eq.` y `active=eq.true`.
+- Estado: listo para revisión.
+
+## 2026-12-04 · [TAREA-023] Vista previa social de links `?colores=`
+- Pedido por: Tech Lead
+- Archivos: api/colores-preview.js (nuevo), vercel.json, tests/coloresPreview.test.js (nuevo)
+- Cambio: un rewrite con `source "/"` y `has` [query `colores` con captura `(?<colores>.+)`, header `user-agent` con la lista de crawlers de `product-preview.js` sin googlebot ni bingbot] apunta a `/api/colores-preview?colores=:colores`. Va después de `/p/:id` y antes del catch-all SPA. La función importa `GAMAS_GLOMEX` de `src/data/coloresGlomex.js`, un ESM sin dependencias que Vercel empaqueta por import relativo, y reutiliza `escapeHtml`/`shouldServePreviewHtml`. Lee `CODIGO[:medida[:cantidad]]`, ignora medida, cantidad, códigos desconocidos y repetidos, y arma og:title "Propuesta de colores · Full Party", og:description "Nombre (Gama), …" truncada a 200 y escapada, og:image con la foto absoluta del primer color válido, og:url `/?colores=…`, meta refresh y un enlace a `/?colores=…#colores`. Si ningún código es válido, usa los textos genéricos del sitio y `/og-image.jpg`. Si llega un navegador, responde 307 a la landing.
+- Regex del header: Vercel no documenta si los valores de `has` distinguen mayúsculas ni si aceptan `(?i)`. Por eso se usan clases de caracteres (`[Ww]hats[Aa]pp`…) y `.*(...).*`, que funciona igual con o sin anclaje.
+- CSP: no hace falta cambiarla. Los crawlers no aplican CSP, y la página no carga scripts ni recursos externos (sin JS inline; la redirección es una meta refresh).
+- Pruebas: `node --test tests/coloresPreview.test.js` → pasó: escape, códigos desconocidos y repetidos, vacío y genérico, truncado, lectura del query como arreglo, y el handler con crawler, navegador y POST. Con node, la regex de `vercel.json` acepta WhatsApp, facebookexternalhit, TelegramBot, Discordbot, LinkedInBot, Slackbot y Twitterbot, y rechaza Safari iPhone, Googlebot y bingbot. No se pudo probar `has` en local, porque Vercel indica que no funciona con `vercel dev`. Falta verificarlo en un preview deploy.
+- Estado: listo para revisión.
+
+## 2026-12-04 · [TAREA-007] `INSTALACION.md` al estado actual
+- Pedido por: Tech Lead
+- Archivos: INSTALACION.md
+- Cambio: se reescribió el documento con los requisitos (Node 22, como en el CI), las variables de `.env.example` y las que leen las funciones `api/`, `npm install`/`dev`/`build`/`preview`, `supabase link` + `db push` con la advertencia de los SQL de la raíz no reconciliados (TAREA-008), las pruebas con enlace a `docs/testing.md` y al harness SQL, y el deploy en Vercel. Quedan como "pendiente de confirmar" cómo montar un proyecto nuevo desde cero y cómo asignar el primer admin.
+- Pruebas: no aplica (solo documentación).
+- Estado: listo para revisión.
+
+## 2026-12-04 · Verificación conjunta (TAREA-022c, 006, 023, 007)
+- Pruebas: `npm test` → 191/191 pasaron. `npm run build` → pasó (built in 58.84s; el árbol incluye cambios en curso de otros agentes). `vercel.json` es un JSON válido.
+
+## 2026-12-04 · [TAREA-008] Fase 1: consultas de snapshot del esquema vivo (solo archivos, nada ejecutado contra la base)
+- Pedido por: Tech Lead (aprobado por el dueño)
+- Archivos: supabase/inspect/schema_snapshot_1_tables.sql (nuevo), supabase/inspect/schema_snapshot_2_functions.sql (nuevo), supabase/inspect/schema_snapshot_3_storage_misc.sql (nuevo), supabase/inspect/README.md (nuevo)
+- Cambio: tres consultas SOLO LECTURA. Cada una hace un SELECT sobre `pg_catalog`, `information_schema`, `storage.buckets` y `supabase_migrations` y devuelve una celda JSON (`jsonb_build_object`/`jsonb_agg`), sin DO blocks ni funciones temporales.
+  1. Tablas de public: columnas (tipo, default, NULL, identity, generated, grants por columna), constraints con `pg_get_constraintdef`, índices (`indexdef`), RLS activada y forzada, políticas (nombre, permissive, comando, roles, `qual`, `with_check`), grants a anon/authenticated/PUBLIC, ACL completa y triggers con `pg_get_triggerdef`. Además: vistas con definición, secuencias, tipos enum/dominio/compuesto y tablas de las publicaciones (Realtime).
+  2. Funciones de public: firma, SECURITY DEFINER, `search_path`, `proconfig`, volatilidad, dueño, ACL (EXECUTE) y `pg_get_functiondef`. Las de extensiones se listan aparte, solo con la firma.
+  3. Buckets de storage (`to_jsonb`, resiste cambios de columnas), RLS y políticas de storage, triggers de otros esquemas que llaman funciones de public (`auth.users` → `handle_new_user`), extensiones, ACL del esquema public, default privileges e historial de migraciones. El historial se lee con `query_to_xml` + base64 dentro de un `CASE to_regclass(...)`: si la tabla no existe devuelve `null` en vez de fallar. Se excluye la columna `statements`.
+  - Al principio era un solo `schema_snapshot.sql` con las 3 consultas. Se partió en 3 archivos después del aviso del Tech Lead (la CLI con `-f`, PG17), y el archivo combinado, creado en esta misma tarea, se eliminó.
+- Pruebas (locales, con Docker; nada contra Supabase):
+  - Se reconstruyó el esquema en contenedores efímeros `postgres:15-alpine` y `postgres:17-alpine`: `00_bootstrap.sql`, los SQL V1 de la raíz, `001`–`006`, `009`–`011`, `20260728160342` y `007`, más stubs de `storage.buckets`/`storage.objects` en el scratchpad. Primera corrida: `007` falló con "Falta la migración de ciclo de inventario V2" porque exige `20260728160342`. Se aplicó en ese orden y pasó.
+  - Se corrieron las 3 consultas con `PGOPTIONS='-c default_transaction_read_only=on'`. PG 15.18: 3/3 exit 0, con salidas de 111 KB, 96 KB y 1.6 KB. PG 17.10: 3/3 exit 0, con 111 KB, 96 KB y 1.6 KB. Las 6 salidas se parsean como JSON. Resultado: 29 tablas, 27 funciones (36 de extensiones aparte), 6 entradas de publicación y 1 trigger externo (`on_auth_user_created`).
+  - Historial de migraciones: sin la tabla da `null`, y con la tabla creada a mano da 2 filas. Un nombre con `& <x>` sale intacto.
+  - Los contenedores se borraron al terminar.
+- Estado: listo para revisión. La fase 2 (baseline, repair y archivo de la raíz) espera el snapshot vivo y la aprobación del dueño.
+
+## 2026-12-04 · [TAREA-008] Fase 2: baseline del esquema vivo, harness y archivo de SQL histórico
+- Pedido por: Tech Lead (pasos 1, 2, 3, 5 y 6 autorizados por el dueño; el repair, borrar respaldos y el seed quedan fuera)
+- Archivos:
+  - nuevos: supabase/migrations/20261204200000_baseline_live_schema.sql, supabase/legacy/README.md, supabase/inspect/gen_baseline.py, supabase/inspect/compare_snapshots.py, supabase/inspect/migration_history_backup.sql
+  - modificados: supabase/inspect/README.md, supabase/tests/catalog-v2/{00_bootstrap.sql, 99_test_cases_b.sql, run_all.sh, README.md}, scripts/backup-catalog-v1.mjs (solo comentarios con la ruta nueva de `001`)
+  - movidos con `git mv`: los 25 `*.sql` de la raíz → supabase/legacy/root/ (`008` → `008_catalog_rollback.DO_NOT_RUN.sql`); las 14 migraciones versionadas → supabase/legacy/migrations-pre-baseline/
+  - movido con `mv`, porque no estaba versionado: 20261204120000_configuracion_colores_agotados.sql → supabase/legacy/migrations-pre-baseline/
+- Comparación del historial (snapshot 3): hay 27 versiones remotas, de 20260727230314 a 20260728232108, y **ninguna coincide** con el timestamp de un archivo local. Las 14 locales tienen equivalente remoto con otro timestamp (por ejemplo, local 20260728160342 = remota 20260728161109). Hay 3 versiones remotas sin archivo (`catalog_v2_010_*` diagnostics/json_null_fix/result_ids). `20261204120000` está aplicada pero no aparece en el historial. Los `supabase_*.sql` nunca se registraron. El mapa completo está en supabase/legacy/README.md.
+- Baseline: se generó con `gen_baseline.py` a partir del JSON vivo (sin `db dump` ni acceso a la base). Contiene:
+  - extensiones del proyecto en `extensions` (btree_gist, pg_trgm, pgcrypto, unaccent, uuid-ossp);
+  - 28 funciones con `pg_get_functiondef`, con `check_function_bodies = false`;
+  - 26 tablas con defaults y columnas generadas;
+  - constraints (PK/UNIQUE/EXCLUDE/CHECK, después las FK), índices que no respaldan un constraint y 22 triggers, más `on_auth_user_created` en `auth.users`;
+  - RLS y 115 políticas;
+  - grants exactos: `revoke all` de public/anon/authenticated/service_role y luego los grants en el orden de la ACL viva, para tablas y funciones;
+  - la publicación `supabase_realtime` (6 tablas);
+  - el bucket `productos-imagenes` y sus 4 políticas de `storage.objects`.
+
+  Quedan fuera a propósito `productos_backup_v1` y `catalog_v1_object_backup`. El baseline refleja el vivo tal cual, defectos incluidos.
+- Pruebas:
+  - Validación en local con `public.ecr.aws/supabase/postgres:17.6.1.166` y un stub de `storage.buckets/objects` (scratchpad): el baseline se aplica como `postgres` en una sola transacción y termina con exit 0. Se tomaron las 3 consultas de snapshot en modo read-only con `search_path=public` y se compararon con `compare_snapshots.py`.
+    - Primera corrida: **23 diferencias**. Todas eran el orden de las entradas de la ACL de tablas; los permisos eran los mismos. El generador ahora respeta el orden del vivo.
+    - Segunda corrida, en una base limpia: **TOTAL DIFERENCIAS: 0** (26 tablas, 28 funciones, 115 políticas, 99 índices, 117 constraints, 22 triggers, 6 publicaciones, bucket, 4 políticas de storage y el trigger de auth).
+    - Exclusiones de la comparación: las tablas de respaldo, `generated_at`/`server_version`, el historial, las tablas internas de storage, los default privileges de la plataforma, `created_at` del bucket y la versión de las extensiones.
+  - Harness `run_all.sh` en `postgres:17-alpine` (bootstrap → `migrations/*.sql` → `006` y `011` como datos demo → 97/98/99): **pasó**, con `══ TODOS LOS CASOS DE PRUEBA + RLS PASARON ══`. K y L0b dan SKIP porque `productos` y `productos_backup_v1` no existen en el baseline. Cambios en las pruebas: guardas `to_regclass` en K y L0b. El bootstrap ahora crea los stubs de `extensions` y `storage`. El harness ya **no corre en PG15**, porque el baseline otorga `MAINTAIN`.
+  - `migration_history_backup.sql` en `postgres:17-alpine` read-only, con una tabla de prueba: devolvió 1 fila con `statements` intacto (incluido `<&>`).
+  - `npm test` → 194/194 pasaron. `node --check scripts/backup-catalog-v1.mjs` → ok.
+  - Todos los contenedores se borraron. No se ejecutó nada contra Supabase.
+- Hallazgos del snapshot vivo para Seguridad (el baseline no los corrige):
+  - `profiles`: anon y authenticated tienen todos los privilegios, incluido TRUNCATE, que no pasa por RLS.
+  - `profiles_pending`: anon tiene INSERT/UPDATE/DELETE/TRUNCATE.
+  - Las funciones trigger (`validate_pedido_update`, `normalize_public_pedido`, `catalog_*` de trigger) tienen EXECUTE para anon.
+- Estado: listo para revisión. Pendiente de aprobación del dueño: el `migration repair` (comandos en supabase/legacy/README.md), qué hacer con las tablas de respaldo y el seed. Hasta que se haga el repair, nadie debe correr `supabase db push`.
+
+## 2026-12-04 · [TAREA-029] Hardening de grants (migración solo en archivo, NO aplicada)
+- Pedido por: Tech Lead (aprobado por el dueño)
+- Archivos: supabase/migrations/20261204210000_harden_grants.sql (nuevo), supabase/tests/catalog-v2/96_grants_hardening.sql (nuevo), supabase/tests/catalog-v2/run_all.sh (corre la 96 después de los datos demo), supabase/tests/catalog-v2/README.md
+- Revisión de uso real (src/ + RPCs del baseline):
+  - `/admin/registro` usa la RPC SD `get_invite_by_token` y `auth.signUp`. El perfil lo crea el trigger SD `handle_new_user`, que también borra la invitación. **anon no necesita grants de tabla.**
+  - `profiles` (authenticated): SELECT (`PermissionsContext`, `useUsuarios`) y UPDATE de `role`/`activo`. Nunca INSERT ni DELETE.
+  - `profiles_pending` (authenticated): SELECT, upsert `onConflict: email` (INSERT+UPDATE), UPDATE y DELETE (`useInvitarUsuario`, `usePendingInvites`).
+  - `pedidos`: no hay INSERT directo en `src` (los pedidos van por `catalog_create_order`). El grant INSERT de authenticated no se tocó; queda como posible ajuste futuro.
+- Cambio (solo privilegios, sin RLS ni datos):
+  1. `revoke truncate, references, trigger, maintain on all tables in schema public from anon, authenticated`.
+  2. `revoke all` a anon en `profiles` y `profiles_pending`.
+  3. `revoke insert, delete` a authenticated en `profiles`.
+  4. `revoke execute` a public/anon/authenticated en las 11 funciones que devuelven `trigger`.
+  5. Default privileges de postgres en public: tablas futuras sin TRUNCATE/REFERENCES/TRIGGER/MAINTAIN para anon y authenticated.
+
+  No cambié el resto de los default privileges (SELECT/INSERT/UPDATE/DELETE en tablas, EXECUTE en funciones) ni los de `supabase_admin`: no es seguro sin revisar cada migración futura, y postgres no puede alterar los de otro rol.
+- Pruebas:
+  - Harness completo en `postgres:17-alpine` (bootstrap → baseline → harden_grants → datos demo → 96/97/98/99) → **pasó** (exit 0, `TODOS LOS CASOS DE PRUEBA + RLS PASARON`). 96: G1–G7 PASS.
+    - Privilegios en el catálogo del sistema.
+    - Tabla nueva sin privilegios heredados.
+    - anon sin TRUNCATE ni lectura/escritura directa en `profiles` y `profiles_pending`.
+    - Invitación por upsert/update/delete del admin, y `get_invite_by_token` como anon.
+    - Alta en `auth.users`: perfil `empleado` creado e invitación consumida.
+    - Admin edita `role`/`activo`, con `update_profile_timestamp` activo, y no puede INSERT/DELETE/TRUNCATE.
+    - `validate_pedido_update` y `set_updated_at` siguen disparándose sin EXECUTE.
+  - Control negativo (solo el baseline + 96) → falló como se esperaba con `FAIL G1a: anon conserva privilegios en profiles`.
+  - `npm test` → 198/198 pasaron.
+  - `npx vite build --outDir <scratchpad>/dist-029` → ok. Con `vite preview` en el puerto 4391 y `E2E_BASE_URL=http://localhost:4391 npm run test:e2e:admin-mock` → 10/10 pasaron (53.2 s). Esos E2E usan Supabase simulado: **no prueban grants reales**.
+  - Contenedores y preview detenidos. No se ejecutó nada contra Supabase.
+- Estado: listo para revisión. Recomendación para aplicarla: `supabase db push --linked` (primero `--dry-run`), porque aplica y registra la versión en la misma operación.

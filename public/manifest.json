@@ -6,7 +6,7 @@
   "lang": "es-MX",
   "dir": "ltr",
   "description": "Cat\u00e1logo mayoreo de art\u00edculos para fiesta en Uruapan. Globos, kits de personajes, cortinas de lluvia y m\u00e1s.",
-  "start_url": "/catalogo",
+  "start_url": "/",
   "display": "standalone",
   "background_color": "#fbf7f3",
   "theme_color": "#fbf7f3",
@@ -35,10 +35,10 @@
   "categories": ["shopping"],
   "shortcuts": [
     {
-      "name": "Explorar cat\u00e1logo",
-      "short_name": "Cat\u00e1logo",
-      "description": "Busca productos y prepara tu pedido.",
-      "url": "/catalogo",
+      "name": "Catálogo de colores",
+      "short_name": "Colores",
+      "description": "Elige tus colores Glomex y envíalos por WhatsApp.",
+      "url": "/#colores",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {

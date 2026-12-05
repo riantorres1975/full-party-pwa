@@ -2,17 +2,19 @@ const DEFAULT_SITE_URL = 'https://www.fullpartyuruapan.com.mx';
 const DEFAULT_DESCRIPTION = 'Consulta precio y disponibilidad en Full Party Uruapan.';
 const SOCIAL_PREVIEW_CRAWLER_RE = /(?:facebookexternalhit|facebot|whatsapp|twitterbot|linkedinbot|slackbot|telegrambot|discordbot|pinterestbot|googlebot|bingbot|applebot|duckduckbot|embedly|quora link preview|vkshare)/i;
 const INTERACTIVE_BROWSER_RE = /(?:mozilla\/5\.0|chrome\/|crios\/|safari\/|firefox\/|fxios\/|edg\/|opr\/|android|iphone|ipad|mobile)/i;
+// Catálogo v2: anon lee catalog_products con active = true
+// (política catalog_products_public_select, 004/009_catalog_rls*.sql).
+// El precio vive por presentación con escalones, así que la vista previa no lo
+// publica. El frontend comparte productos por slug (?producto=<slug>).
 const PRODUCT_FIELDS = [
-  'id',
-  'nombre',
-  'descripcion',
-  'precio',
-  'imagen_url',
-  'categoria',
-  'marca',
-  'activo',
-  'stock_ilimitado',
-  'stock_actual',
+  'slug',
+  'name',
+  'short_description',
+  'description',
+  'main_image_url',
+  'seo_title',
+  'seo_description',
+  'active',
 ].join(',');
 
 export function escapeHtml(value) {
@@ -156,13 +158,27 @@ function getProductId(request) {
   return /^[a-zA-Z0-9_-]{1,100}$/.test(id) ? id : '';
 }
 
-async function fetchProduct(id) {
+export function mapCatalogProduct(row) {
+  if (!row || typeof row.slug !== 'string' || !row.slug) return null;
+  return {
+    id: row.slug,
+    nombre: normalizeText(row.seo_title) || normalizeText(row.name),
+    descripcion: normalizeText(row.seo_description)
+      || normalizeText(row.short_description)
+      || normalizeText(row.description),
+    imagen_url: row.main_image_url || '',
+    activo: row.active !== false,
+  };
+}
+
+async function fetchProduct(slug) {
   const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   const anonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
   if (!supabaseUrl || !anonKey) return null;
 
-  const endpoint = new URL('/rest/v1/productos', supabaseUrl);
-  endpoint.searchParams.set('id', `eq.${id}`);
+  const endpoint = new URL('/rest/v1/catalog_products', supabaseUrl);
+  endpoint.searchParams.set('slug', `eq.${slug}`);
+  endpoint.searchParams.set('active', 'eq.true');
   endpoint.searchParams.set('select', PRODUCT_FIELDS);
   endpoint.searchParams.set('limit', '1');
 
@@ -175,8 +191,8 @@ async function fetchProduct(id) {
   });
   if (!result.ok) return null;
 
-  const products = await result.json();
-  return Array.isArray(products) ? products[0] || null : null;
+  const rows = await result.json();
+  return Array.isArray(rows) ? mapCatalogProduct(rows[0]) : null;
 }
 
 export default async function handler(request, response) {

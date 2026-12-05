@@ -22,6 +22,7 @@ export default function HeroPartyStage() {
   return (
     <div className="lp-party-stage">
       <picture className="lp-hero-media" aria-hidden="true">
+        {/* index.html precarga esta imagen en / : si cambias srcSet o sizes, cámbialos allá también. */}
         <img
           src="/landing-globos.webp"
           srcSet="/landing-globos-640.webp 640w, /landing-globos.webp 1280w"

@@ -3,7 +3,7 @@ import { Link, useParams, Navigate } from 'react-router-dom';
 import { Calendar, User, ArrowRight } from 'lucide-react';
 import { ARTICULOS, getArticulo } from '../data/articulos';
 import SiteLayout, { SiteCallout, SitePageHero, SiteWhatsAppLink } from '../components/SiteLayout';
-import { LATEX_CATALOG_PATH } from '../data/siteLinks';
+import { CATALOGO_PWA_ACTIVO, COLOR_CATALOG_PATH, LATEX_CATALOG_PATH } from '../data/siteLinks';
 
 const SITE_URL = 'https://www.fullpartyuruapan.com.mx';
 
@@ -103,9 +103,15 @@ export default function BlogArticulo() {
               ? 'Explora los colores, las medidas y las presentaciones disponibles.'
               : 'Revisa los productos y combina tus favoritos para el evento.'}
           >
-            <Link to={articulo.latex ? LATEX_CATALOG_PATH : '/catalogo'} className="site-button site-button--primary">
-              {articulo.latex ? 'Ver globos de látex' : 'Ver catálogo'} <ArrowRight size={17} aria-hidden="true" />
-            </Link>
+            {CATALOGO_PWA_ACTIVO ? (
+              <Link to={articulo.latex ? LATEX_CATALOG_PATH : '/catalogo'} className="site-button site-button--primary">
+                {articulo.latex ? 'Ver globos de látex' : 'Ver catálogo'} <ArrowRight size={17} aria-hidden="true" />
+              </Link>
+            ) : (
+              <Link to={COLOR_CATALOG_PATH} className="site-button site-button--primary">
+                Ver catálogo de colores <ArrowRight size={17} aria-hidden="true" />
+              </Link>
+            )}
             <SiteWhatsAppLink message="Hola, tengo una duda sobre mi decoración">Pedir ayuda por WhatsApp</SiteWhatsAppLink>
           </SiteCallout>
 

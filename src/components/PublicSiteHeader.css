@@ -32,6 +32,10 @@
   -webkit-text-fill-color: transparent;
 }
 
+.lp-brand-gap {
+  font-size: 0;
+}
+
 .lp-brand-party {
   margin-left: 0.28rem;
   background: linear-gradient(135deg, #8b5cf6 0%, #7c8cff 48%, #c084fc 100%);

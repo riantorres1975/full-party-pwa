@@ -1,41 +1,53 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Check, Link2, Plus, Search, Share2, X, ChevronUp, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
+import { Check, Link2, Minus, Plus, Search, Share2, X, ChevronUp, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import SectionTitle from './SectionTitle';
 import Reveal from './Reveal';
 import { WaIcon } from '../icons/SocialIcons';
-import { GAMAS_GLOMEX, imagenColor } from '../../data/coloresGlomex';
+import { GAMAS_GLOMEX, imagenColor, srcSetColor } from '../../data/coloresGlomex';
 import { buildContactWhatsAppUrl } from '../../data/siteContact';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { trackEvent } from '../../utils/analytics';
+import { fetchColoresAgotados } from '../../lib/coloresAgotados';
 import {
   agruparPorGama,
+  buscarColores,
   claveColor,
-  codigosDeClaves,
-  coincidenciasEnOtrasGamas,
   construirLinkColores,
   construirMensajeColores,
-  filtrarColores,
+  entradasLinkColores,
+  esCantidadValida,
+  ordenarLineas,
+  parametrosColorEnviado,
+  parsearCantidad,
   parsearCodigosColores,
   resolverGama,
+  resolverLineas,
+  siguienteMedida,
   textoCodigosDesconocidos,
+  textoResumenLineas,
 } from '../../utils/coloresMensaje';
 import './ColoresGlomex.css';
 
 const SECTION_ID = 'colores';
+const BUSCADOR_ID = 'colores-buscador';
 const PANEL_ID = 'colores-panel';
 const LISTA_ID = 'colores-lista';
 // Miniaturas visibles en el botón de la barra antes del "+N".
 const MAX_MINIATURAS = 3;
+// Ancho real de la tarjeta según las columnas de .cg-grid (ColoresGlomex.css); evita bajar la de 480 en móvil.
+const SIZES_TARJETA = '(min-width: 900px) 190px, (min-width: 540px) calc(25vw - 22px), (min-width: 480px) calc(33vw - 23px), calc(50vw - 29px)';
 
 // Índice clave → { gama, color } para las miniaturas de la barra.
 const INDICE_COLORES = new Map(
   GAMAS_GLOMEX.flatMap((gama) => gama.colores.map((color) => [claveColor(gama.slug, color.slug), { gama, color }])),
 );
 
-const PROPUESTA_VACIA = { claves: [], desconocidos: [], presente: false };
+const PROPUESTA_VACIA = { claves: [], desconocidos: [], lineas: {}, presente: false };
+const SIN_AGOTADOS = new Set();
 
-// Link de propuesta (?colores=CH-33,RE-21): el equipo arma la lista y el
+// Link de propuesta (?colores=ES-02:5:100,ES-02:10:50,RE-21): el equipo arma la
+// lista (con una o varias medidas por color y cantidades opcionales) y el
 // cliente la confirma viendo las fotos.
 function leerPropuesta() {
   if (typeof window === 'undefined') return PROPUESTA_VACIA;
@@ -58,7 +70,7 @@ function linkDeGama(slug) {
 
 const textoConteo = (n) => (n === 1 ? '1 color elegido' : `${n} colores elegidos`);
 
-function ColorDialog({ detalle, lista, elegido, onToggle, onNavigate, onClose }) {
+function ColorDialog({ detalle, lista, elegido, agotado, onToggle, onNavigate, onClose }) {
   const containerRef = useRef(null);
   const closeRef = useRef(null);
   const prevRef = useRef(null);
@@ -141,18 +153,26 @@ function ColorDialog({ detalle, lista, elegido, onToggle, onNavigate, onClose })
           <p className="cg-dialog__meta">
             <span className="cg-code">{color.codigo}</span> · Gama {gama.nombre}
           </p>
-          <button
-            type="button"
-            className={`cg-dialog__toggle${elegido ? ' is-selected' : ''}`}
-            aria-pressed={elegido}
-            onClick={onToggle}
-          >
-            {elegido
-              ? <><X size={18} aria-hidden="true" /> Quitar de mi lista</>
-              : <><Plus size={18} aria-hidden="true" /> Agregar a mi lista</>}
-          </button>
-          <p className="cg-dialog__state">
-            {elegido && <><Check size={16} aria-hidden="true" /> Está en tu lista</>}
+          {agotado && !elegido ? (
+            <button type="button" className="cg-dialog__toggle" disabled>
+              Agotado
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={`cg-dialog__toggle${elegido ? ' is-selected' : ''}`}
+              aria-pressed={elegido}
+              onClick={onToggle}
+            >
+              {elegido
+                ? <><X size={18} aria-hidden="true" /> Quitar de mi lista</>
+                : <><Plus size={18} aria-hidden="true" /> Agregar a mi lista</>}
+            </button>
+          )}
+          <p className={`cg-dialog__state${agotado ? ' is-agotado' : ''}`}>
+            {agotado
+              ? 'Agotado — pregúntanos por una alternativa'
+              : elegido && <><Check size={16} aria-hidden="true" /> Está en tu lista</>}
           </p>
         </div>
       </div>
@@ -160,9 +180,136 @@ function ColorDialog({ detalle, lista, elegido, onToggle, onNavigate, onClose })
   );
 }
 
+// Id de DOM de un control de una línea ("estandar/rojo" → "estandar-rojo").
+const idLinea = (prefijo, clave, indice) => `${prefijo}-${clave.replace('/', '-')}-${indice}`;
+
+// Una línea de un color: medida, cantidad (vacía = "por definir") y, si el
+// color tiene más de una línea, botón para quitarla.
+function LineaColor({ gama, color, clave, indice, linea, otrasMedidas, varias, onCambiar, onQuitar }) {
+  const { medida, cantidad } = linea;
+  const etiqueta = `${color.nombre} (${color.codigo})`;
+  // Con una sola línea se conservan los nombres de TAREA-021; con varias, cada
+  // control dice a qué línea o medida pertenece.
+  const deLinea = varias ? `, ${medida}` : '';
+  const idMedida = idLinea('cg-medida', clave, indice);
+  const idCantidad = idLinea('cg-cantidad', clave, indice);
+  const cambiarCantidad = (valor) => onCambiar(indice, { cantidad: esCantidadValida(valor) ? valor : null });
+
+  return (
+    <div className="cg-row__opts">
+      <div className="cg-opt">
+        {gama.medidas.length > 1 ? (
+          <>
+            <label className="cg-opt__label" htmlFor={idMedida}>Medida</label>
+            <select
+              id={idMedida}
+              className="cg-opt__select"
+              value={medida}
+              aria-label={`Medida de ${etiqueta}${varias ? `, línea ${indice + 1}` : ''}`}
+              onChange={(event) => onCambiar(indice, { medida: event.target.value })}
+            >
+              {/* Las medidas que ya usan otras líneas del color no se pueden repetir. */}
+              {gama.medidas.map((m) => (
+                <option key={m} value={m} disabled={otrasMedidas.includes(m)}>{m}</option>
+              ))}
+            </select>
+          </>
+        ) : (
+          <p className="cg-opt__fixed">
+            <span className="cg-opt__label">Medida</span> <strong>{medida}</strong>
+          </p>
+        )}
+      </div>
+      <div className="cg-opt">
+        <label className="cg-opt__label" htmlFor={idCantidad}>Piezas</label>
+        {/* "−" usa aria-disabled en 1 para no perder el foco al llegar al mínimo. */}
+        <div className="cg-stepper">
+          <button
+            type="button"
+            className="cg-stepper__btn"
+            aria-label={`Una pieza menos de ${etiqueta}${deLinea}`}
+            aria-disabled={!cantidad || cantidad <= 1}
+            onClick={() => cantidad > 1 && cambiarCantidad(cantidad - 1)}
+          >
+            <Minus size={18} aria-hidden="true" />
+          </button>
+          <input
+            id={idCantidad}
+            className="cg-stepper__input"
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            autoComplete="off"
+            maxLength={5}
+            placeholder="Por definir"
+            aria-label={`Piezas de ${etiqueta}${deLinea}`}
+            value={cantidad ?? ''}
+            onChange={(event) => cambiarCantidad(parsearCantidad(event.target.value.replace(/\D/g, '')))}
+          />
+          <button
+            type="button"
+            className="cg-stepper__btn"
+            aria-label={`Una pieza más de ${etiqueta}${deLinea}`}
+            onClick={() => esCantidadValida((cantidad ?? 0) + 1) && cambiarCantidad((cantidad ?? 0) + 1)}
+          >
+            <Plus size={18} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+      {varias && (
+        <button
+          type="button"
+          className="cg-row__quitar-linea"
+          aria-label={`Quitar ${medida} de ${etiqueta}`}
+          onClick={() => onQuitar(indice)}
+        >
+          <X size={18} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+// Medidas de un color de la lista: una o más líneas y "Agregar otra medida".
+function LineasColor({ gama, color, clave, lineas, onCambiarLinea, onAgregarMedida, onQuitarLinea }) {
+  const varias = lineas.length > 1;
+  const hayOtra = siguienteMedida(gama, lineas) !== null;
+  return (
+    <div className="cg-row__lineas">
+      {lineas.map((linea, indice) => (
+        <LineaColor
+          // Índice como key: los controles son controlados y quitar una línea
+          // solo recorre las siguientes.
+          key={indice}
+          gama={gama}
+          color={color}
+          clave={clave}
+          indice={indice}
+          linea={linea}
+          varias={varias}
+          otrasMedidas={lineas.filter((_, i) => i !== indice).map(({ medida }) => medida)}
+          onCambiar={(i, cambios) => onCambiarLinea(gama, clave, i, cambios)}
+          onQuitar={(i) => onQuitarLinea(gama, clave, i)}
+        />
+      ))}
+      {hayOtra && (
+        <button
+          type="button"
+          className="cg-row__agregar"
+          aria-label={`Agregar otra medida de ${color.nombre} (${color.codigo})`}
+          onClick={() => onAgregarMedida(gama, clave)}
+        >
+          <Plus size={16} aria-hidden="true" /> Agregar otra medida
+        </button>
+      )}
+    </div>
+  );
+}
+
 // Panel "Mi lista de colores": bottom sheet en móvil y panel lateral desde 768px.
 function ListaDialog({
   grupos, total, whatsappHref, onSend, onVer, onQuitar, onQuitarTodos, onCompartir, onClose, bloqueado, propuesta,
+  lineasDe, onCambiarLinea, onAgregarMedida, onQuitarLinea, resumen, agotados,
 }) {
   const containerRef = useRef(null);
   const closeRef = useRef(null);
@@ -210,8 +357,9 @@ function ListaDialog({
               <ul className="cg-sheet__list">
                 {colores.map((color) => {
                   const clave = claveColor(gama.slug, color.slug);
+                  const agotado = agotados.has(color.codigo);
                   return (
-                    <li key={clave} className="cg-row">
+                    <li key={clave} className={`cg-row${agotado ? ' is-agotado' : ''}`}>
                       <button
                         type="button"
                         className="cg-row__open"
@@ -221,7 +369,7 @@ function ListaDialog({
                         <span className="sr-only">Ver en grande: </span>
                         <img
                           className="cg-row__img"
-                          src={imagenColor(gama.slug, color)}
+                          src={imagenColor(gama.slug, color, 320)}
                           width="64"
                           height="64"
                           decoding="async"
@@ -230,6 +378,7 @@ function ListaDialog({
                         <span className="cg-row__text">
                           <span className="cg-row__name">{color.nombre}</span>
                           <span className="cg-row__meta">Gama {gama.nombre} · {color.codigo}</span>
+                          {agotado && <span className="cg-row__agotado">Agotado — pregúntanos por una alternativa</span>}
                         </span>
                       </button>
                       <button
@@ -240,6 +389,15 @@ function ListaDialog({
                       >
                         <Trash2 size={19} aria-hidden="true" />
                       </button>
+                      <LineasColor
+                        gama={gama}
+                        color={color}
+                        clave={clave}
+                        lineas={lineasDe(gama, clave)}
+                        onCambiarLinea={onCambiarLinea}
+                        onAgregarMedida={onAgregarMedida}
+                        onQuitarLinea={onQuitarLinea}
+                      />
                     </li>
                   );
                 })}
@@ -256,6 +414,8 @@ function ListaDialog({
           <a className="cg-bar__send" href={whatsappHref} target="_blank" rel="noopener noreferrer" onClick={onSend}>
             <WaIcon size={18} /> Enviar mis colores por WhatsApp
           </a>
+          {/* El pie va en column-reverse: el resumen queda arriba del botón de WhatsApp. */}
+          {resumen && <p className="cg-sheet__resumen">{resumen}</p>}
         </div>
       </div>
     </div>
@@ -278,9 +438,16 @@ export default function ColoresGlomex() {
   const [busqueda, setBusqueda] = useState('');
   // Es el mismo arreglo de la propuesta hasta que el cliente modifica la lista.
   const [seleccion, setSeleccion] = useState(propuesta.claves);
+  // Líneas (medida y cantidad) por clave; sin entrada, una línea de 12". Es el
+  // mismo objeto de la propuesta hasta que el cliente cambia alguna. Solo en
+  // memoria, como la lista.
+  const [lineas, setLineas] = useState(propuesta.lineas);
+  const [agotados, setAgotados] = useState(SIN_AGOTADOS);
   const [detalle, setDetalle] = useState(null);
   const [listaAbierta, setListaAbierta] = useState(propuesta.claves.length > 0);
-  const propuestaVigente = seleccion === propuesta.claves && propuesta.claves.length > 0;
+  const propuestaVigente = seleccion === propuesta.claves
+    && lineas === propuesta.lineas
+    && propuesta.claves.length > 0;
   const [aviso, setAviso] = useState('');
   // Las fotos se montan solo cuando la sección se acerca al viewport: el
   // umbral nativo de loading="lazy" en Chromium es de ~2000px y la sección
@@ -288,17 +455,21 @@ export default function ColoresGlomex() {
   const [cerca, setCerca] = useState(false);
 
   const gama = GAMAS_GLOMEX.find(({ slug }) => slug === gamaActiva) ?? GAMAS_GLOMEX[0];
-  const colores = useMemo(() => filtrarColores(gama.colores, busqueda), [gama, busqueda]);
+  // Con texto en el buscador se busca en todas las gamas (TAREA-030); sin
+  // texto se ve la gama activa. Cada elemento es { gama, color }.
+  const buscando = busqueda.trim() !== '';
+  const resultados = useMemo(
+    () => (buscando ? buscarColores(GAMAS_GLOMEX, busqueda) : gama.colores.map((color) => ({ gama, color }))),
+    [buscando, busqueda, gama],
+  );
+  // Aviso para lectores de pantalla al agregar con Enter.
+  const [anuncioBusqueda, setAnuncioBusqueda] = useState('');
   const elegidos = useMemo(() => new Set(seleccion), [seleccion]);
   const grupos = useMemo(() => agruparPorGama(GAMAS_GLOMEX, seleccion), [seleccion]);
   // Miniaturas de la barra: los últimos colores elegidos, el más reciente encima.
   const miniaturas = useMemo(
     () => seleccion.slice(-MAX_MINIATURAS).reverse().map((clave) => INDICE_COLORES.get(clave)).filter(Boolean),
     [seleccion],
-  );
-  const otrasGamas = useMemo(
-    () => (colores.length === 0 ? coincidenciasEnOtrasGamas(GAMAS_GLOMEX, busqueda, gama.slug) : []),
-    [colores.length, busqueda, gama.slug],
   );
 
   // La sección se monta después de la navegación (landing lazy), así que el
@@ -330,6 +501,17 @@ export default function ColoresGlomex() {
     }, { rootMargin: '600px 0px' });
     observer.observe(sectionRef.current);
     return () => observer.disconnect();
+  }, [cerca]);
+
+  // Colores agotados: se piden cuando la sección se acerca al viewport, sin
+  // bloquear el render. Si no se pueden leer, no hay agotados.
+  useEffect(() => {
+    if (!cerca) return undefined;
+    let vigente = true;
+    fetchColoresAgotados().then((codigos) => {
+      if (vigente && codigos.size > 0) setAgotados(codigos);
+    });
+    return () => { vigente = false; };
   }, [cerca]);
 
   // Deja espacio al final de la página para que la barra fija no tape el pie.
@@ -418,12 +600,12 @@ export default function ColoresGlomex() {
   // Cuando el cliente modifica la lista, ?colores= sale de la URL para que
   // recargar no restaure la propuesta original encima de sus cambios.
   useEffect(() => {
-    if (seleccion === propuesta.claves) return;
+    if (seleccion === propuesta.claves && lineas === propuesta.lineas) return;
     const url = new URL(window.location.href);
     if (!url.searchParams.has('colores')) return;
     url.searchParams.delete('colores');
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
-  }, [seleccion, propuesta]);
+  }, [seleccion, lineas, propuesta]);
 
   const cambiarGama = useCallback((slug, { focus = false } = {}) => {
     setGamaActiva(slug);
@@ -432,6 +614,40 @@ export default function ColoresGlomex() {
     url.searchParams.set('gama', slug);
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
   }, []);
+
+  // Tocar una pestaña durante una búsqueda la borra y muestra esa gama.
+  const elegirPestana = (slug, opciones) => {
+    setBusqueda('');
+    cambiarGama(slug, opciones);
+  };
+
+  const limpiarBusqueda = () => {
+    setBusqueda('');
+    setAnuncioBusqueda('');
+    document.getElementById(BUSCADOR_ID)?.focus();
+  };
+
+  // Enter agrega el color si hay exactamente un resultado y no está agotado.
+  const handleBuscadorKeyDown = (event) => {
+    if (event.key === 'Escape' && busqueda) {
+      event.preventDefault();
+      limpiarBusqueda();
+      return;
+    }
+    if (event.key !== 'Enter' || !buscando) return;
+    event.preventDefault();
+    if (resultados.length !== 1) return;
+    const { gama: g, color } = resultados[0];
+    const clave = claveColor(g.slug, color.slug);
+    if (elegidos.has(clave)) {
+      setAnuncioBusqueda(`${color.nombre} ya está en tu lista`);
+    } else if (agotados.has(color.codigo)) {
+      setAnuncioBusqueda(`${color.nombre} está agotado`);
+    } else {
+      toggleColor(clave);
+      setAnuncioBusqueda(`${color.nombre} agregado`);
+    }
+  };
 
   const handleTabKeyDown = (event) => {
     const index = GAMAS_GLOMEX.findIndex(({ slug }) => slug === gamaActiva);
@@ -444,12 +660,54 @@ export default function ColoresGlomex() {
     }[event.key];
     if (destino === undefined) return;
     event.preventDefault();
-    cambiarGama(GAMAS_GLOMEX[destino].slug, { focus: true });
+    elegirPestana(GAMAS_GLOMEX[destino].slug, { focus: true });
   };
 
   const toggleColor = useCallback((clave) => {
     setSeleccion((prev) => (prev.includes(clave) ? prev.filter((c) => c !== clave) : [...prev, clave]));
+    // Al quitar un color se olvidan sus medidas y cantidades.
+    setLineas((prev) => {
+      if (!(clave in prev)) return prev;
+      const { [clave]: _quitado, ...resto } = prev;
+      return resto;
+    });
   }, []);
+
+  const lineasDe = useCallback((g, clave) => resolverLineas(g, lineas[clave]), [lineas]);
+
+  // Lleva el foco a un control de una línea después de que React la pinte.
+  const enfocarLinea = (clave, indice) => requestAnimationFrame(() => {
+    const destino = document.getElementById(idLinea('cg-medida', clave, indice))
+      ?? document.getElementById(idLinea('cg-cantidad', clave, indice));
+    destino?.focus();
+  });
+
+  const cambiarLinea = useCallback((g, clave, indice, cambios) => {
+    setLineas((prev) => ({
+      ...prev,
+      [clave]: resolverLineas(g, prev[clave]).map((linea, i) => (i === indice ? { ...linea, ...cambios } : linea)),
+    }));
+  }, []);
+
+  // "+ Agregar otra medida": la siguiente medida de la gama que el color no usa.
+  const agregarMedida = (g, clave) => {
+    const actuales = resolverLineas(g, lineas[clave]);
+    const medida = siguienteMedida(g, actuales);
+    if (!medida) return;
+    setLineas((prev) => ({ ...prev, [clave]: [...actuales, { medida, cantidad: null }] }));
+    enfocarLinea(clave, actuales.length);
+  };
+
+  // Quitar la última línea quita el color (igual que el botón de basura).
+  const quitarLinea = (g, clave, indice) => {
+    const actuales = resolverLineas(g, lineas[clave]);
+    if (actuales.length <= 1) {
+      toggleColor(clave);
+      return;
+    }
+    setLineas((prev) => ({ ...prev, [clave]: actuales.filter((_, i) => i !== indice) }));
+    enfocarLinea(clave, Math.max(0, indice - 1));
+  };
 
   const compartir = async () => {
     const url = linkDeGama(gama.slug);
@@ -474,9 +732,9 @@ export default function ColoresGlomex() {
   const compartirLista = async () => {
     const url = construirLinkColores(
       window.location.origin,
-      codigosDeClaves(GAMAS_GLOMEX, grupos.flatMap(({ gama: g, colores: delaGama }) => (
+      entradasLinkColores(GAMAS_GLOMEX, grupos.flatMap(({ gama: g, colores: delaGama }) => (
         delaGama.map((color) => claveColor(g.slug, color.slug))
-      ))),
+      )), lineas),
     );
     const conteo = seleccion.length;
     if (navigator.share) {
@@ -497,13 +755,32 @@ export default function ColoresGlomex() {
     }
   };
 
-  // El mensaje sale agrupado por gama en el orden del catálogo, igual que el panel.
-  const mensaje = construirMensajeColores(grupos.flatMap(({ gama: g, colores: delaGama }) => (
-    delaGama.map(({ nombre, codigo }) => ({ gama: g.nombre, nombre, codigo }))
+  // El mensaje sale agrupado por gama en el orden del catálogo, igual que el
+  // panel: una línea por color y medida, en el orden de las medidas de la gama.
+  const lineasMensaje = grupos.flatMap(({ gama: g, colores: delaGama }) => delaGama.flatMap(({ slug, nombre, codigo }) => (
+    ordenarLineas(g, lineas[claveColor(g.slug, slug)]).map((linea) => ({
+      gama: g.nombre,
+      gamaSlug: g.slug,
+      nombre,
+      codigo,
+      ...linea,
+      agotado: agotados.has(codigo),
+    }))
   )));
+  const mensaje = construirMensajeColores(lineasMensaje);
+  // Resumen del pie solo cuando algún color tiene más de una medida.
+  const resumenLineas = lineasMensaje.length > seleccion.length
+    ? textoResumenLineas(seleccion.length, lineasMensaje.length)
+    : '';
   const whatsappHref = buildContactWhatsAppUrl(mensaje);
   const totalGamas = grupos.length;
-  const trackEnvio = () => trackEvent('colores_whatsapp_click', { color_count: seleccion.length, gama_count: totalGamas });
+  // Además del evento general, uno por línea (color y medida) para el reporte de colores más pedidos.
+  const trackEnvio = () => {
+    trackEvent('colores_whatsapp_click', { color_count: seleccion.length, gama_count: totalGamas });
+    lineasMensaje.forEach(({ codigo, gamaSlug, medida, cantidad }) => {
+      trackEvent('colores_color_enviado', parametrosColorEnviado({ codigo, gama: gamaSlug, medida, cantidad }));
+    });
+  };
   const extra = seleccion.length - miniaturas.length;
 
   return (
@@ -518,7 +795,7 @@ export default function ColoresGlomex() {
         </Reveal>
 
         <div className="cg-toolbar">
-          <div className="cg-tabs" role="tablist" aria-label="Gamas de color">
+          <div className={`cg-tabs${buscando ? ' is-buscando' : ''}`} role="tablist" aria-label="Gamas de color">
             {GAMAS_GLOMEX.map(({ slug, nombre, colores: delaGama }) => {
               const activa = slug === gamaActiva;
               return (
@@ -532,7 +809,7 @@ export default function ColoresGlomex() {
                   aria-controls={PANEL_ID}
                   tabIndex={activa ? 0 : -1}
                   className="cg-tab"
-                  onClick={() => cambiarGama(slug)}
+                  onClick={() => elegirPestana(slug)}
                   onKeyDown={handleTabKeyDown}
                 >
                   {nombre}<span className="cg-tab__count"> · {delaGama.length}</span>
@@ -544,37 +821,59 @@ export default function ColoresGlomex() {
 
         <div id={PANEL_ID} role="tabpanel" aria-labelledby={`colores-tab-${gama.slug}`} className="cg-panel">
           <div className="cg-panel__head">
-            <p className="cg-medidas">
-              <strong>Medidas:</strong> {gama.medidas.join(' ')}
-            </p>
-            <button type="button" className="cg-share" onClick={compartir}>
-              <Share2 size={17} aria-hidden="true" /> Compartir esta gama
-            </button>
+            {buscando ? (
+              <p className="cg-medidas">
+                <strong>Resultados en todas las gamas ({resultados.length})</strong>
+              </p>
+            ) : (
+              <p className="cg-medidas">
+                <strong>Medidas:</strong> {gama.medidas.join(' ')}
+              </p>
+            )}
+            {/* Durante una búsqueda no hay una gama a la vista que compartir. */}
+            {!buscando && (
+              <button type="button" className="cg-share" onClick={compartir}>
+                <Share2 size={17} aria-hidden="true" /> Compartir esta gama
+              </button>
+            )}
           </div>
 
-          <label className="cg-search">
+          <div className="cg-search">
             <Search size={18} aria-hidden="true" />
-            <span className="sr-only">Buscar color en la gama {gama.nombre}</span>
+            <label className="sr-only" htmlFor={BUSCADOR_ID}>Buscar cualquier color en todas las gamas</label>
             <input
+              id={BUSCADOR_ID}
               type="search"
               value={busqueda}
-              onChange={(event) => setBusqueda(event.target.value)}
-              placeholder={`Buscar en ${gama.nombre} (ej. ${gama.colores[0]?.nombre.toLowerCase() ?? 'azul'})`}
+              onChange={(event) => {
+                setBusqueda(event.target.value);
+                setAnuncioBusqueda('');
+              }}
+              onKeyDown={handleBuscadorKeyDown}
+              placeholder="Busca un color (rojo, CH-33)"
               autoComplete="off"
+              enterKeyHint="search"
             />
-          </label>
+            {busqueda && (
+              <button type="button" className="cg-search__clear" onClick={limpiarBusqueda} aria-label="Borrar búsqueda">
+                <X size={18} aria-hidden="true" />
+              </button>
+            )}
+          </div>
 
           <p className="sr-only" role="status" aria-live="polite">
-            {busqueda.trim() ? `${colores.length} colores encontrados en ${gama.nombre}` : ''}
+            {buscando ? `${resultados.length} colores encontrados en todas las gamas` : ''}
           </p>
+          <p className="sr-only" role="status" aria-live="assertive">{anuncioBusqueda}</p>
 
-          {colores.length > 0 ? (
+          {resultados.length > 0 ? (
             <ul className="cg-grid">
-              {colores.map((color) => {
+              {resultados.map(({ gama, color }) => {
                 const clave = claveColor(gama.slug, color.slug);
                 const elegido = elegidos.has(clave);
+                const agotado = agotados.has(color.codigo);
                 return (
-                  <li key={clave} className={`cg-card${elegido ? ' is-selected' : ''}`}>
+                  <li key={clave} className={`cg-card${elegido ? ' is-selected' : ''}${agotado ? ' is-agotado' : ''}`}>
                     <button
                       type="button"
                       className="cg-card__photo"
@@ -588,6 +887,8 @@ export default function ColoresGlomex() {
                       {cerca ? (
                         <img
                           src={imagenColor(gama.slug, color)}
+                          srcSet={srcSetColor(gama.slug, color)}
+                          sizes={SIZES_TARJETA}
                           width="480"
                           height="480"
                           loading="lazy"
@@ -600,18 +901,33 @@ export default function ColoresGlomex() {
                         </span>
                       )}
                     </button>
-                    <button
-                      type="button"
-                      className="cg-card__pick"
-                      aria-pressed={elegido}
-                      aria-label={`Elegir ${color.nombre} (${color.codigo})`}
-                      onClick={() => toggleColor(clave)}
-                    >
-                      {elegido ? <Check size={20} strokeWidth={3} aria-hidden="true" /> : <Plus size={20} aria-hidden="true" />}
-                    </button>
+                    {agotado && !elegido ? (
+                      // Agotado: no se puede agregar. Si ya estaba en la lista
+                      // (link de propuesta) se deja el botón para poder quitarlo.
+                      <button
+                        type="button"
+                        className="cg-card__pick"
+                        disabled
+                        aria-label={`${color.nombre} (${color.codigo}), agotado`}
+                      >
+                        <Plus size={20} aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="cg-card__pick"
+                        aria-pressed={elegido}
+                        aria-label={`Elegir ${color.nombre} (${color.codigo})`}
+                        onClick={() => toggleColor(clave)}
+                      >
+                        {elegido ? <Check size={20} strokeWidth={3} aria-hidden="true" /> : <Plus size={20} aria-hidden="true" />}
+                      </button>
+                    )}
                     <div className="cg-card__info">
                       <span className="cg-card__name">{color.nombre}</span>
-                      <span className="cg-code">{color.codigo}</span>
+                      {/* En la búsqueda cada tarjeta dice su gama ("Chrome · CH-33"). */}
+                      <span className="cg-code">{buscando ? `${gama.nombre} · ${color.codigo}` : color.codigo}</span>
+                      {agotado && <span className="cg-card__agotado">Agotado</span>}
                       {elegido && <span className="cg-card__badge" aria-hidden="true"><Check size={12} strokeWidth={3} /> Elegido</span>}
                     </div>
                   </li>
@@ -620,21 +936,7 @@ export default function ColoresGlomex() {
             </ul>
           ) : (
             <div className="cg-empty">
-              {otrasGamas.length > 0 ? (
-                <>
-                  <p>No encontramos “{busqueda.trim()}” en {gama.nombre}.</p>
-                  <p className="cg-empty__found">
-                    <span>Encontrado en:</span>
-                    {otrasGamas.map(({ slug, nombre, total }) => (
-                      <button key={slug} type="button" className="cg-empty__gama" onClick={() => cambiarGama(slug)}>
-                        {nombre} ({total})
-                      </button>
-                    ))}
-                  </p>
-                </>
-              ) : (
-                <p>No encontramos “{busqueda.trim()}” en {gama.nombre}. Prueba con otra gama o pregúntanos por WhatsApp.</p>
-              )}
+              <p>No encontramos “{busqueda.trim()}” en ninguna gama. Revisa el nombre o pregúntanos por WhatsApp.</p>
             </div>
           )}
 
@@ -667,7 +969,7 @@ export default function ColoresGlomex() {
                   <img
                     key={claveColor(g.slug, color.slug)}
                     className="cg-cart__thumb"
-                    src={imagenColor(g.slug, color)}
+                    src={imagenColor(g.slug, color, 320)}
                     width="36"
                     height="36"
                     decoding="async"
@@ -695,13 +997,15 @@ export default function ColoresGlomex() {
           detalle={detalle}
           lista={detalle.desdeLista
             ? (grupos.find(({ gama: g }) => g.slug === detalle.gama.slug)?.colores ?? [])
-            : colores}
+            // Desde la cuadrícula: los colores visibles de la misma gama.
+            : resultados.filter(({ gama: g }) => g.slug === detalle.gama.slug).map(({ color }) => color)}
           onNavigate={(color) => {
             const clave = claveColor(detalle.gama.slug, color.slug);
             if (abiertoDesdeRef.current) abiertoDesdeRef.current = { ...abiertoDesdeRef.current, clave, navegado: true };
             setDetalle({ ...detalle, color });
           }}
           elegido={elegidos.has(claveColor(detalle.gama.slug, detalle.color.slug))}
+          agotado={agotados.has(detalle.color.codigo)}
           onToggle={() => toggleColor(claveColor(detalle.gama.slug, detalle.color.slug))}
           onClose={() => setDetalle(null)}
         />
@@ -721,7 +1025,16 @@ export default function ColoresGlomex() {
             setDetalle({ gama: g, color, desdeLista: true });
           }}
           onQuitar={toggleColor}
-          onQuitarTodos={() => setSeleccion([])}
+          onQuitarTodos={() => {
+            setSeleccion([]);
+            setLineas({});
+          }}
+          lineasDe={lineasDe}
+          onCambiarLinea={cambiarLinea}
+          onAgregarMedida={agregarMedida}
+          onQuitarLinea={quitarLinea}
+          resumen={resumenLineas}
+          agotados={agotados}
           onCompartir={compartirLista}
           propuesta={propuestaVigente
             ? { desconocidos: textoCodigosDesconocidos(propuesta.desconocidos) }

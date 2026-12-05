@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { CATALOGO_PWA_ACTIVO, COLOR_CATALOG_PATH } from '../../src/data/siteLinks.js';
 
 const productId = '11111111-1111-4111-8111-111111111111';
 const variantId = '22222222-2222-4222-8222-222222222222';
@@ -215,14 +216,23 @@ test('links latex decoration guides to the correct catalog category', async ({ p
   await mockCatalogV2(page, { catalogCategories: [...categories, latexCategory] });
   await page.goto('/');
 
-  await expect(page.getByRole('link', { name: 'Globos de látex', exact: true })).toHaveAttribute('href', '/catalogo/globos/globos-latex');
+  await expect(page.getByRole('link', { name: 'Globos de látex', exact: true }))
+    .toHaveAttribute('href', CATALOGO_PWA_ACTIVO ? '/catalogo/globos/globos-latex' : COLOR_CATALOG_PATH);
   await page.getByRole('link', { name: 'Cómo armar un arco', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/cómo armar un arco orgánico de globos/);
 
   const latexRequest = page.waitForRequest((request) => request.url().endsWith('/rpc/catalog_list_cards')
     && request.method() === 'POST'
     && request.postDataJSON().p_category_slug === 'globos-latex');
-  await page.getByRole('link', { name: 'Ver globos de látex', exact: true }).click();
+  if (CATALOGO_PWA_ACTIVO) {
+    await page.getByRole('link', { name: 'Ver globos de látex', exact: true }).click();
+  } else {
+    // Con el catálogo PWA apagado (TAREA-020) la guía lleva al catálogo de colores;
+    // la categoría de látex se sigue probando entrando directo a la URL.
+    await expect(page.getByRole('link', { name: 'Ver catálogo de colores', exact: true }))
+      .toHaveAttribute('href', COLOR_CATALOG_PATH);
+    await page.goto('/catalogo/globos/globos-latex');
+  }
   await latexRequest;
 
   await expect(page).toHaveURL(/\/catalogo\/globos\/globos-latex$/);
@@ -236,7 +246,7 @@ test('connects the order guide, store directions, and tracking pages', async ({ 
   await page.route('https://www.google.com/maps/**', (route) => route.fulfill({ body: '<title>Mapa</title>' }));
   await page.goto('/como-funciona');
 
-  await expect(page.getByRole('heading', { name: 'Guarda tu folio' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: CATALOGO_PWA_ACTIVO ? 'Guarda tu folio' : 'Envía tu lista por WhatsApp' })).toBeVisible();
   await page.getByRole('link', { name: 'Ver sucursales', exact: true }).click();
   await page.getByRole('link', { name: 'Suc. Sol Naciente', exact: true }).click();
   await expect(page).toHaveURL(/\/sucursales#sol-naciente$/);
@@ -285,12 +295,21 @@ test('opens a catalog search from home and keeps the query', async ({ page }) =>
   await mockCatalogV2(page);
   await page.goto('/');
 
-  const categories = page.getByRole('region', { name: 'Compra por categoría' });
-  await expect(categories.getByRole('link', { name: 'Ver todo el catálogo', exact: true })).toHaveCount(1);
-  await expect(categories.getByRole('link', { name: /Globos de figuras/ })).toHaveAttribute('href', '/catalogo/globos/globos-figuras');
+  if (CATALOGO_PWA_ACTIVO) {
+    const categories = page.getByRole('region', { name: 'Compra por categoría' });
+    await expect(categories.getByRole('link', { name: 'Ver todo el catálogo', exact: true })).toHaveCount(1);
+    await expect(categories.getByRole('link', { name: /Globos de figuras/ })).toHaveAttribute('href', '/catalogo/globos/globos-figuras');
 
-  await page.getByRole('searchbox', { name: 'Buscar productos' }).fill('  Glomex  ');
-  await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+    await page.getByRole('searchbox', { name: 'Buscar productos' }).fill('  Glomex  ');
+    await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+  } else {
+    // TAREA-020: sin catálogo PWA la landing no muestra el buscador ni los accesos
+    // por categoría; la búsqueda del catálogo se sigue probando con la URL directa.
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Todo para tu próxima fiesta.');
+    await expect(page.getByRole('region', { name: 'Compra por categoría' })).toHaveCount(0);
+    await expect(page.getByRole('searchbox', { name: 'Buscar productos' })).toHaveCount(0);
+    await page.goto('/catalogo?q=Glomex');
+  }
 
   await expect(page).toHaveURL(/\/catalogo\?q=Glomex$/);
   await expect(page.getByRole('searchbox', { name: /Buscar en el cat.logo/ })).toHaveValue('Glomex');
@@ -331,7 +350,7 @@ test('closes the mobile home menu with Escape and restores focus', async ({ page
   const menu = page.locator('#public-site-mobile-menu');
   await expect(menu).toBeVisible();
 
-  await menu.getByRole('link', { name: 'Catálogo' }).focus();
+  await menu.getByRole('link', { name: CATALOGO_PWA_ACTIVO ? 'Catálogo' : 'Colores', exact: true }).focus();
   await page.keyboard.press('Escape');
 
   await expect(menu).toBeHidden();

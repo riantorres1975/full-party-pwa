@@ -192,4 +192,14 @@ export const GAMAS_GLOMEX = [
   },
 ];
 
-export const imagenColor = (gama, color) => `/colores/glomex/${gama}/${color.slug}.webp`;
+// Cada color tiene la foto de 480 px (<slug>.webp) y una variante de 320 px (<slug>-320.webp)
+// generada con scripts/resize-glomex-colors.py. Sin ancho devuelve la de 480.
+export const imagenColor = (gama, color, ancho) => (
+  ancho === 320
+    ? `/colores/glomex/${gama}/${color.slug}-320.webp`
+    : `/colores/glomex/${gama}/${color.slug}.webp`
+);
+
+export const srcSetColor = (gama, color) => (
+  `${imagenColor(gama, color, 320)} 320w, ${imagenColor(gama, color)} 480w`
+);

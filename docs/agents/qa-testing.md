@@ -51,3 +51,24 @@ Formato y reglas: ver [README.md](README.md).
 - Bugs encontrados: ninguno.
 - Pendiente (fuera de mi área): `test:e2e:public` en `package.json` solo corre `public-catalog.spec.js`, así que el spec nuevo no entra en ese script ni en CI hasta que alguien lo agregue (por ejemplo `playwright test tests/e2e/public-catalog.spec.js tests/e2e/landing-colores.spec.js --workers=1`). La decisión es del Tech Lead.
 - Estado: listo para revisión
+
+## 2026-12-04 · [TAREA-005] E2E admin con respuestas simuladas en la línea base
+- Pedido por: Tech Lead
+- Archivos: `package.json` (solo una línea nueva: script `test:e2e:admin-mock`; el archivo se releyó justo antes de escribir y se conservó el cambio en paralelo a `test:e2e:public`), esta bitácora. No se tocó ningún spec, `src/`, `api/`, `vercel.json` ni `.github/workflows/`.
+- Cambio: nuevo script `"test:e2e:admin-mock": "playwright test tests/e2e/admin-inventory.spec.js tests/e2e/admin-orders.spec.js tests/e2e/admin-product-list.spec.js tests/e2e/admin-workspace.spec.js tests/e2e/quick-product.spec.js --workers=1"`.
+- Análisis de specs admin:
+  - Sin credenciales (5): `admin-inventory`, `admin-orders`, `admin-product-list`, `admin-workspace`, `quick-product`. Simulan el login con `page.route('**/auth/v1/token?**')` (token falso) y responden `**/rest/v1/**` (perfil `admin`). No necesitaron ajustes. Leen `VITE_ADMIN_EMAILS` con `loadEnv`; sin ese valor (como en CI) usan `admin@example.test`, y `AuthCatalogRoutes.jsx` solo bloquea si la lista no está vacía.
+  - Requiere credenciales reales (1): `admin-regressions` (se salta sin `E2E_ADMIN_EMAIL`/`E2E_ADMIN_PASSWORD`). Queda fuera del script.
+  - `catalogo-desactivado.spec.js` (nuevo, de otro agente) es público; no lo toqué.
+- Entorno: commit `ecad54d`. Node v22.20.0 · Playwright 1.61.1 · Windows 11 (Git Bash), 16 núcleos y otros agentes trabajando en paralelo. Para no chocar con nadie, se compiló en un directorio propio (`vite build --outDir <scratchpad>`) y se sirvió con `vite preview --port 4181 --strictPort`, usando `E2E_BASE_URL=http://127.0.0.1:4181`. No se usaron `dist/` ni los puertos 3000 y 4173. Variables: `VITE_SUPABASE_URL=https://placeholder.supabase.co VITE_SUPABASE_ANON_KEY=placeholder VITE_WHATSAPP_NUMBER=521234567890` y `VITE_ADMIN_EMAILS=` vacía (para anular el `.env` local, como en CI). `E2E_ADMIN_*` no definidas.
+- Pruebas:
+  - Exploración, build de HEAD limpio: los 6 specs admin con `--workers=1` dan 10 pasados y 2 omitidos (`admin-regressions` en los 2 proyectos), 0 fallidos.
+  - 3 corridas seguidas de los 5 specs con `--workers=1`, build de HEAD limpio: 10/10, 10/10 y 10/10 pasados (46.1 s, 49.1 s y 56.9 s), exit 0 en las tres.
+  - 3 corridas seguidas de `npm run test:e2e:admin-mock` sobre un build del árbol actual, que ya incluye los cambios sin commit de otros agentes (Tienda/colores agotados TAREA-022, TAREA-020, etc.): 10/10, 10/10 y 10/10 pasados (46.8 s, 1.1 min y 1.0 min), exit 0. Los cambios en curso en `TiendaPage.jsx` no rompen `admin-workspace`.
+  - `npm test`: pasó con 191 tests, 191 pasados y 0 fallidos (la línea base era 156; los nuevos son de otros agentes).
+  - **Intermitente en paralelo**: los mismos 5 specs con `--repeat-each=3` y los workers por defecto (8) fallaron 9 de 30 en la primera corrida y 3 de 30 en la segunda, 12 de 60 en total (20 %). Fallan `admin-orders`, `admin-product-list` y `admin-workspace`. Siempre es la primera aserción después del login, que agota los 5 s del `expect` (por ejemplo `admin-product-list.spec.js:73` "Borradores" aria-pressed, `admin-orders.spec.js:99` "No se pudo cargar el resumen del periodo.", `admin-workspace.spec.js:68` "Panel de Control"). En la captura la UI llega al estado esperado, aunque tarde. Es lentitud por contención de CPU en la máquina compartida, no un bug del producto. Con `--workers=1`, que es como corre CI, no falló ninguna de 60 ejecuciones.
+- Comparación con la LÍNEA BASE (TAREA-004): estos 5 specs antes no se ejecutaban. Desde ahora forman parte de la línea base con 10 pasados, 0 fallidos y 0 omitidos usando `--workers=1`.
+- Nota: localmente `reuseExistingServer` es true. Si otro agente tiene un preview en 4173 (había uno al terminar, PID 26432, que no es mío y no se tocó), `npm run test:e2e:admin-mock` sin `E2E_BASE_URL` usará ese servidor y su build.
+- Propuesta de CI (no aplicada; decide el Tech Lead): en `.github/workflows/security.yml`, después de "Public E2E tests", agregar un paso con el mismo bloque `env` y `run: npm run test:e2e:admin-mock`. El webServer vuelve a compilar, unos 15 s más. Encadenarlo en el mismo paso no ahorra ese tiempo: en CI `reuseExistingServer` es false, así que cada `playwright test` levanta su propio servidor. El paso "Upload E2E failure artifacts" ya cubre los fallos.
+- Puertos: mi preview en 4181 se detuvo (incluido un proceso huérfano, PID 4012, que era mío) y 4181 quedó libre. 3000 (Tech Lead) no se tocó.
+- Estado: listo para revisión

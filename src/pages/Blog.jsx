@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { BalloonPhoto } from '../components/LatexFeature';
 import SiteLayout, { SiteCallout, SitePageHero, SiteWhatsAppLink } from '../components/SiteLayout';
 import { ARTICULOS, getArticulo } from '../data/articulos';
-import { BALLOON_ARCH_GUIDE_SLUG, LATEX_CATALOG_PATH } from '../data/siteLinks';
+import { BALLOON_ARCH_GUIDE_SLUG, CATALOGO_PWA_ACTIVO, COLOR_CATALOG_PATH, LATEX_CATALOG_PATH } from '../data/siteLinks';
 
 const featuredGuide = getArticulo(BALLOON_ARCH_GUIDE_SLUG);
 const moreGuides = ARTICULOS.filter(({ slug }) => slug !== BALLOON_ARCH_GUIDE_SLUG);
@@ -15,7 +15,9 @@ export default function Blog() {
         title="Blog Full Party"
         description="Ideas para decorar con globos de látex, elegir colores y preparar tu próximo montaje."
       >
-        <Link to={LATEX_CATALOG_PATH} className="site-button site-button--outline">Ver globos de látex</Link>
+        {CATALOGO_PWA_ACTIVO
+          ? <Link to={LATEX_CATALOG_PATH} className="site-button site-button--outline">Ver globos de látex</Link>
+          : <Link to={COLOR_CATALOG_PATH} className="site-button site-button--outline">Ver catálogo de colores</Link>}
       </SitePageHero>
 
       <div className="site-page-container site-page-content">

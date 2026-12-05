@@ -4,6 +4,7 @@ import productPreviewHandler, {
   buildProductCatalogUrl,
   buildProductPreviewHtml,
   escapeHtml,
+  mapCatalogProduct,
   shouldServePreviewHtml,
 } from '../api/product-preview.js';
 
@@ -128,4 +129,71 @@ test('redirects interactive browsers before fetching product metadata', async ()
   );
   assert.equal(headers.get('cache-control'), 'private, no-store');
   assert.equal(headers.get('cdn-cache-control'), 'no-store');
+});
+
+test('maps a catalog v2 product row to the preview shape keyed by slug', () => {
+  assert.deepEqual(
+    mapCatalogProduct({
+      slug: 'globo-latex-glomex',
+      name: 'Globo de látex Glomex',
+      short_description: '  Globos   de látex ',
+      description: 'Descripción larga',
+      main_image_url: 'https://example.supabase.co/storage/v1/object/public/productos-imagenes/a.webp',
+      seo_title: null,
+      seo_description: '',
+      active: true,
+    }),
+    {
+      id: 'globo-latex-glomex',
+      nombre: 'Globo de látex Glomex',
+      descripcion: 'Globos de látex',
+      imagen_url: 'https://example.supabase.co/storage/v1/object/public/productos-imagenes/a.webp',
+      activo: true,
+    },
+  );
+  assert.equal(mapCatalogProduct({ slug: 'x', name: 'X', seo_title: 'SEO X' }).nombre, 'SEO X');
+  assert.equal(mapCatalogProduct(undefined), null);
+  assert.equal(mapCatalogProduct({ name: 'sin slug' }), null);
+});
+
+test('crawler preview queries active catalog_products by slug with the anon key', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalEnv = { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_ANON_KEY };
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_ANON_KEY = 'anon-key';
+  let requestedUrl = null;
+  globalThis.fetch = async (url) => {
+    requestedUrl = new URL(url);
+    return {
+      ok: true,
+      json: async () => [{ slug: 'globo-latex-glomex', name: 'Globo <Glomex>', active: true }],
+    };
+  };
+  let body = '';
+  const response = {
+    statusCode: 200,
+    setHeader() {},
+    send(value) { body = value; return this; },
+    end() { return this; },
+  };
+
+  try {
+    await productPreviewHandler({
+      method: 'GET',
+      query: { id: 'globo-latex-glomex' },
+      headers: { 'user-agent': 'WhatsApp/2.24.7 A' },
+    }, response);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [name, value] of [['SUPABASE_URL', originalEnv.url], ['SUPABASE_ANON_KEY', originalEnv.key]]) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+  }
+
+  assert.equal(requestedUrl.pathname, '/rest/v1/catalog_products');
+  assert.equal(requestedUrl.searchParams.get('slug'), 'eq.globo-latex-glomex');
+  assert.equal(requestedUrl.searchParams.get('active'), 'eq.true');
+  assert.equal(response.statusCode, 200);
+  assert.match(body, /property="og:title" content="Globo &lt;Glomex&gt; \| Full Party Uruapan"/);
+  assert.match(body, /catalogo\?producto=globo-latex-glomex/);
 });

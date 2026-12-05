@@ -2233,3 +2233,13 @@
     transition: none !important;
   }
 }
+
+/* TAREA-031: reserva el alto de la sección de temporada mientras llega su chunk (evita CLS). */
+.lp-temporada-reserva {
+  min-height: 71.5rem;
+  background: linear-gradient(135deg, #8e0f24 0%, #6b0c1d 45%, #0f4a2c 100%);
+}
+
+@media (min-width: 1024px) {
+  .lp-temporada-reserva { min-height: 58rem; }
+}

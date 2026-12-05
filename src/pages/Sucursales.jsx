@@ -1,7 +1,7 @@
 import { Clock, MapPin, Navigation, Phone, ShoppingBag } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import SiteLayout, { SiteCallout, SitePageHero, SiteWhatsAppLink } from '../components/SiteLayout';
-import { LATEX_CATALOG_PATH } from '../data/siteLinks';
+import { CATALOGO_PWA_ACTIVO, COLOR_CATALOG_PATH, LATEX_CATALOG_PATH } from '../data/siteLinks';
 import { SUCURSALES } from '../data/sucursales';
 
 export default function Sucursales() {
@@ -58,12 +58,15 @@ export default function Sucursales() {
           ))}
         </section>
 
+        {/* TAREA-027: sin catálogo PWA el pedido se arma en el Catálogo de colores y se envía por WhatsApp. */}
         <SiteCallout
           title="Haz tu pedido antes de salir"
-          description="Revisa colores y medidas en el catálogo. Al hacer tu pedido, puedes elegir recoger en sucursal o solicitar envío."
+          description={CATALOGO_PWA_ACTIVO
+            ? 'Revisa colores y medidas en el catálogo. Al hacer tu pedido, puedes elegir recoger en sucursal o solicitar envío.'
+            : 'Arma tu lista en el Catálogo de colores y mándala por WhatsApp. Te confirmamos existencia, precio y entrega: recoge en sucursal o pide envío.'}
         >
-          <Link to={LATEX_CATALOG_PATH} className="site-button site-button--primary">
-            <ShoppingBag size={17} aria-hidden="true" /> Ver globos de látex
+          <Link to={CATALOGO_PWA_ACTIVO ? LATEX_CATALOG_PATH : COLOR_CATALOG_PATH} className="site-button site-button--primary">
+            <ShoppingBag size={17} aria-hidden="true" /> {CATALOGO_PWA_ACTIVO ? 'Ver globos de látex' : 'Ver catálogo de colores'}
           </Link>
           <SiteWhatsAppLink message="Hola, quisiera más información de sus sucursales">Preguntar por WhatsApp</SiteWhatsAppLink>
         </SiteCallout>

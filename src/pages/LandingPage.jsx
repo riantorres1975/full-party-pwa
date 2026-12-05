@@ -25,10 +25,13 @@ import PublicSiteHeader from '../components/PublicSiteHeader';
 import { trackEvent } from '../utils/analytics';
 import { SUCURSALES as DATOS_SUCURSALES } from '../data/sucursales';
 import { buildContactWhatsAppUrl } from '../data/siteContact';
-import { LATEX_CATALOG_PATH } from '../data/siteLinks';
+import { CATALOGO_PWA_ACTIVO, COLOR_CATALOG_PATH, LATEX_CATALOG_PATH } from '../data/siteLinks';
 import { useReveal } from '../hooks/landing/useReveal';
+import { useTemporada } from '../hooks/landing/useTemporada';
 
 const NovedadesSection = lazy(() => import('../components/landing/NovedadesSection'));
+// Solo se descarga en temporada navideña (src/data/temporada.js).
+const TemporadaNavidad = lazy(() => import('../components/landing/TemporadaNavidad'));
 
 function LazyMapIframe({ src, title }) {
   const ref = useRef(null);
@@ -82,7 +85,7 @@ const TIKTOK_URL = import.meta.env.VITE_TIKTOK_URL;
 const WA_HREF = buildContactWhatsAppUrl('Hola, vi su página web y quiero ayuda para cotizar un pedido 🎉');
 
 const NAV_LINKS = [
-  { label: 'Catálogo', href: '/catalogo' },
+  ...(CATALOGO_PWA_ACTIVO ? [{ label: 'Catálogo', href: '/catalogo' }] : []),
   { label: 'Destacados', href: '/destacados' },
   { label: 'Cómo comprar', href: '/como-funciona' },
   { label: 'Sucursales', href: '/sucursales' },
@@ -113,12 +116,23 @@ const BENEFICIOS = [
   },
 ];
 
-const PASOS = [
+// TAREA-027b: pasos del catálogo PWA (/catalogo). Vuelven con CATALOGO_PWA_ACTIVO en true.
+const PASOS_CATALOGO = [
   { num: '1', icon: ShoppingBag,   titulo: 'Navega',       desc: 'Explora +500 artículos: globos, cortinas, guirnaldas, velas y más.',  color: C.pink   },
   { num: '2', icon: Package,       titulo: 'Al carrito',   desc: 'Agrega productos y ve el precio mayoreo actualizado en tiempo real.',  color: C.purple },
   { num: '3', icon: Sparkles,      titulo: 'Revisa',       desc: 'Confirma cantidades, precios escalonados y elige entrega o envío.',    color: C.cyan   },
   { num: '4', icon: MessageCircle, titulo: 'Por WhatsApp', desc: 'Envía tu pedido por WhatsApp desde el carrito.',  color: C.green  },
 ];
+
+// TAREA-027b: pedido por el Catálogo de colores (/#colores) y WhatsApp.
+const PASOS_COLORES = [
+  { num: '1', icon: Search,        titulo: 'Explora',           desc: 'Abre el Catálogo de colores y elige la gama de globos Glomex.',       color: C.pink   },
+  { num: '2', icon: Package,       titulo: 'Toca +',            desc: 'Toca el + de cada color que necesites para armar tu lista.',          color: C.purple },
+  { num: '3', icon: Sparkles,      titulo: 'Medida y cantidad', desc: 'En Mi lista de colores elige la medida y las piezas de cada color.',   color: C.cyan   },
+  { num: '4', icon: MessageCircle, titulo: 'Por WhatsApp',      desc: 'Envía tu lista y te confirmamos existencia, precio y entrega.',        color: C.green  },
+];
+
+const PASOS = CATALOGO_PWA_ACTIVO ? PASOS_CATALOGO : PASOS_COLORES;
 
 const MARCAS = [
   { nombre: 'Glomex',     code: 'GX', tag: 'Látex profesional', desc: 'Colores, gamas y medidas para decoración y mayoreo.', color: C.pink,   featured: true },
@@ -218,11 +232,16 @@ const SUCURSALES = [
 const FAQS = [
   {
     pregunta:  '¿Tienen precios de mayoreo y menudeo?',
-    respuesta: 'Sí, manejamos ambos. Los precios son escalonados: entre más piezas compras, mejor precio por unidad. Las tablas están visibles en cada producto del catálogo digital.',
+    // TAREA-027b: sin catálogo PWA no hay tablas de precios visibles.
+    respuesta: CATALOGO_PWA_ACTIVO
+      ? 'Sí, manejamos ambos. Los precios son escalonados: entre más piezas compras, mejor precio por unidad. Las tablas están visibles en cada producto del catálogo digital.'
+      : 'Sí, manejamos ambos. Los precios son escalonados: entre más piezas compras, mejor precio por unidad. Te confirmamos el precio por WhatsApp o en sucursal.',
   },
   {
     pregunta:  '¿Cómo hago un pedido?',
-    respuesta: 'Explora el catálogo, agrega lo que necesitas al carrito y envíanos tu pedido por WhatsApp.',
+    respuesta: CATALOGO_PWA_ACTIVO
+      ? 'Explora el catálogo, agrega lo que necesitas al carrito y envíanos tu pedido por WhatsApp.'
+      : 'Para globos de colores, abre el Catálogo de colores, toca + en cada color, elige medida y cantidad, y envía tu lista por WhatsApp. Para otros productos, escríbenos por WhatsApp o visítanos en sucursal.',
   },
   {
     pregunta:  '¿Hacen envíos a todo México?',
@@ -242,7 +261,10 @@ const FAQS = [
   },
   {
     pregunta:  '¿Cuál es el pedido mínimo?',
-    respuesta: 'No hay mínimo fijo. Los precios mayoreo aplican según la tabla escalonada de cada producto. Puedes combinar artículos de diferentes categorías en un solo pedido por WhatsApp.',
+    // TAREA-027b: sin catálogo PWA la tabla escalonada no está a la vista.
+    respuesta: CATALOGO_PWA_ACTIVO
+      ? 'No hay mínimo fijo. Los precios mayoreo aplican según la tabla escalonada de cada producto. Puedes combinar artículos de diferentes categorías en un solo pedido por WhatsApp.'
+      : 'No hay mínimo fijo. El precio de mayoreo depende de las piezas que lleves y te lo confirmamos por WhatsApp. Puedes combinar artículos de diferentes categorías en un solo pedido.',
   },
 ];
 
@@ -295,10 +317,12 @@ export default function LandingPage() {
   const [loadNovedades, setLoadNovedades] = useState(false);
   const [catalogSearch, setCatalogSearch] = useState('');
   const [stepsRef, stepsVisible] = useReveal();
+  const temporada = useTemporada();
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (loadNovedades) return undefined;
+    // Novedades solo enlaza al catálogo PWA: sin él no se carga la sección.
+    if (!CATALOGO_PWA_ACTIVO || loadNovedades) return undefined;
 
     let loaded = false;
     const load = () => {
@@ -356,34 +380,36 @@ export default function LandingPage() {
                 Todo para tu <span>próxima fiesta.</span>
               </h1>
               <p className="lp-hero-copy">
-                <Link to={LATEX_CATALOG_PATH} className="lp-hero-latex">Globos de látex</Link>, decoración y artículos para celebrar. Compra por pieza o al mayoreo y haz tu pedido en línea.
+                <Link to={CATALOGO_PWA_ACTIVO ? LATEX_CATALOG_PATH : COLOR_CATALOG_PATH} className="lp-hero-latex">Globos de látex</Link>, decoración y artículos para celebrar. Compra por pieza o al mayoreo y haz tu pedido en línea.
               </p>
 
-              <form className="lp-hero-search" role="search" onSubmit={buscarEnCatalogo}>
-                <Search size={19} aria-hidden="true" />
-                <label htmlFor="landing-catalog-search" className="sr-only">Buscar productos</label>
-                <input
-                  id="landing-catalog-search"
-                  type="search"
-                  name="q"
-                  value={catalogSearch}
-                  onChange={(event) => setCatalogSearch(event.target.value)}
-                  placeholder="Ej. globos"
-                  autoComplete="off"
-                />
-                <button type="submit">Buscar</button>
-              </form>
+              {CATALOGO_PWA_ACTIVO && (
+                <form className="lp-hero-search" role="search" onSubmit={buscarEnCatalogo}>
+                  <Search size={19} aria-hidden="true" />
+                  <label htmlFor="landing-catalog-search" className="sr-only">Buscar productos</label>
+                  <input
+                    id="landing-catalog-search"
+                    type="search"
+                    name="q"
+                    value={catalogSearch}
+                    onChange={(event) => setCatalogSearch(event.target.value)}
+                    placeholder="Ej. globos"
+                    autoComplete="off"
+                  />
+                  <button type="submit">Buscar</button>
+                </form>
+              )}
 
               <div className="lp-hero-actions">
                 <Button
                   as={Link}
-                  to="/catalogo"
+                  to={CATALOGO_PWA_ACTIVO ? '/catalogo' : COLOR_CATALOG_PATH}
                   size="lg"
                   onClick={trackCatalogClick}
                   iconLeft={<ShoppingBag size={18} aria-hidden="true" />}
                   className="lp-hero-primary"
                 >
-                  Ver catálogo
+                  {CATALOGO_PWA_ACTIVO ? 'Ver catálogo' : 'Ver catálogo de colores'}
                 </Button>
                 <Button
                   variant="outline"
@@ -415,7 +441,14 @@ export default function LandingPage() {
           </ul>
         </section>
 
-        <CatalogQuickLinks />
+        {/* ══ TEMPORADA (solo en temporada; fuera de ella no se carga) ══ */}
+        {temporada === 'navidad' && (
+          <Suspense fallback={<div className="lp-temporada-reserva" aria-hidden="true" />}>
+            <TemporadaNavidad />
+          </Suspense>
+        )}
+
+        {CATALOGO_PWA_ACTIVO && <CatalogQuickLinks />}
 
         <div className="site-page-container my-8 sm:my-12">
           <LatexFeature />
@@ -425,13 +458,15 @@ export default function LandingPage() {
         <ColoresGlomex />
 
         {/* ══ NOVEDADES ═══════════════════════════════════ */}
-        <Suspense fallback={<NovedadesPlaceholder />}>
-          {loadNovedades ? (
-            <NovedadesSection />
-          ) : (
-            <NovedadesPlaceholder />
-          )}
-        </Suspense>
+        {CATALOGO_PWA_ACTIVO && (
+          <Suspense fallback={<NovedadesPlaceholder />}>
+            {loadNovedades ? (
+              <NovedadesSection />
+            ) : (
+              <NovedadesPlaceholder />
+            )}
+          </Suspense>
+        )}
         {/* ══ BENEFICIOS ══════════════════════════════════ */}
         <section className="lp-below-fold lp-section-white lp-benefits-section px-5 py-16">
           <div className="max-w-5xl mx-auto">
@@ -730,19 +765,21 @@ export default function LandingPage() {
                   </div>
                   <h2 className="font-display text-3xl sm:text-4xl mb-4 text-white">¿Listo para ordenar al mayoreo?</h2>
                   <p className="text-sm sm:text-base leading-relaxed mb-10 max-w-lg mx-auto" style={{ color: 'rgba(255,255,255,0.88)' }}>
-                    Escríbenos por WhatsApp o explora el catálogo. Atención personalizada para distribuidores y organizadores de eventos.
+                    {CATALOGO_PWA_ACTIVO
+                      ? 'Escríbenos por WhatsApp o explora el catálogo.'
+                      : 'Escríbenos por WhatsApp o explora el catálogo de colores.'} Atención personalizada para distribuidores y organizadores de eventos.
                   </p>
                   <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
                     <Button
                       variant="primary"
                       size="lg"
                       as={Link}
-                      to="/catalogo"
+                      to={CATALOGO_PWA_ACTIVO ? '/catalogo' : COLOR_CATALOG_PATH}
                       onClick={trackCatalogClick}
                       iconLeft={<ShoppingBag size={18} aria-hidden="true" />}
                       className="lp-cta-btn-white"
                     >
-                      Explorar Catálogo
+                      {CATALOGO_PWA_ACTIVO ? 'Explorar Catálogo' : 'Ver catálogo de colores'}
                     </Button>
                     <Button
                       variant="whatsapp"

@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import '../catalog.css';
 import RastreoPedido from '../components/RastreoPedido';
+import { CATALOGO_PWA_ACTIVO } from '../data/siteLinks';
 
 export default function TrackingRoute() {
   const navigate = useNavigate();
@@ -18,7 +19,7 @@ export default function TrackingRoute() {
   return (
     <RastreoPedido
       initialFolio={folio}
-      onCerrar={() => navigate('/catalogo')}
+      onCerrar={() => navigate(CATALOGO_PWA_ACTIVO ? '/catalogo' : '/')}
     />
   );
 }

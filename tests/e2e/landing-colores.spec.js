@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 // Sin tráfico real: Supabase responde vacío, y wa.me / Google Maps se interceptan.
 
 const ENCABEZADO = 'Hola, me interesan estos colores de globos Glomex:';
+// Desde TAREA-021 cada línea lleva medida y cantidad; sin cantidad: "por definir".
 
 async function mockExternal(page) {
   await page.route('**/rest/v1/**', async (route) => {
@@ -78,14 +79,22 @@ test('searches colors by name ignoring accents and shows the empty message', asy
 
   await buscador.fill('bebe');
   const nombres = panel.locator('.cg-card__name');
-  await expect(nombres).toHaveText(['Rosa bebé', 'Azul bebé']);
+  // Desde TAREA-030 busca en todas las gamas: primero Estándar (en su orden), luego las demás.
+  const etiquetas = panel.locator('.cg-card .cg-code');
+  await expect(nombres.nth(0)).toHaveText('Rosa bebé');
+  await expect(nombres.nth(1)).toHaveText('Azul bebé');
+  await expect(etiquetas.nth(0)).toHaveText('Estándar · ES-04');
+  await expect(etiquetas.nth(1)).toHaveText('Estándar · ES-10');
+  await expect(etiquetas.filter({ hasText: 'Chrome · CH-11' })).toHaveCount(1);
+  for (const nombre of await nombres.allTextContents()) expect(nombre.toLowerCase()).toContain('bebé');
 
   await buscador.fill('es-13');
   await expect(nombres).toHaveText(['Verde']);
+  await expect(etiquetas).toHaveText(['Estándar · ES-13']);
 
   await buscador.fill('zzzz');
   await expect(nombres).toHaveCount(0);
-  await expect(panel.getByText('No encontramos “zzzz” en Estándar.', { exact: false })).toBeVisible();
+  await expect(panel.getByText('No encontramos “zzzz” en ninguna gama.', { exact: false })).toBeVisible();
 });
 
 test('builds the WhatsApp message grouped by gama in catalog order, keeping pick order inside each gama', async ({ page }) => {
@@ -111,10 +120,10 @@ test('builds the WhatsApp message grouped by gama in catalog order, keeping pick
 
   const mensajeEsperado = [
     ENCABEZADO,
-    '• Estándar · Rojo (ES-02)',
-    '• Estándar · Amarillo (ES-01)',
-    '• Chrome · Azul agua (CH-02)',
-    '• Chrome · Arena (CH-01)',
+    '• Estándar · Rojo (ES-02) — 12" × cantidad por definir',
+    '• Estándar · Amarillo (ES-01) — 12" × cantidad por definir',
+    '• Chrome · Azul agua (CH-02) — 12" × cantidad por definir',
+    '• Chrome · Arena (CH-01) — 12" × cantidad por definir',
   ].join('\n');
 
   const enviar = barra.getByRole('link', { name: 'Enviar mis colores por WhatsApp' });
@@ -273,27 +282,35 @@ test('the color dialog navigates with Anterior/Siguiente and arrow keys within t
   await expect(dialogo.getByText('1 de 2')).toBeVisible();
 });
 
-test('an empty search suggests the other gamas where the color exists and keeps the search', async ({ page }) => {
+// Antes (TAREA-013) la búsqueda sin resultados en la gama activa sugería "Encontrado en: …".
+// Desde TAREA-030 los colores de las otras gamas salen directo, con su gama.
+test('a search finds colors that are not in the active gama and keeps the search', async ({ page }) => {
   await page.goto('/#colores');
   const panel = seccion(page).getByRole('tabpanel');
   const buscador = panel.getByRole('searchbox');
 
   await buscador.fill('durazno');
-  await expect(panel.locator('.cg-card')).toHaveCount(0);
-  await expect(panel.getByText('No encontramos “durazno” en Estándar.', { exact: false })).toBeVisible();
-  await expect(panel.getByText('Encontrado en:')).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Retro (1)' })).toBeVisible();
-  await panel.getByRole('button', { name: 'Chrome (1)' }).click();
-
-  await expect(pestana(page, 'Chrome')).toHaveAttribute('aria-selected', 'true');
-  await expect.poll(() => gamaEnUrl(page)).toBe('chrome');
+  // Durazno no existe en Estándar: aparecen el de Retro y el de Chrome, en orden de catálogo.
+  await expect(panel.locator('.cg-card__name')).toHaveText(['Durazno', 'Durazno']);
+  await expect(panel.locator('.cg-card .cg-code')).toHaveText([/^Retro · RE-\d+$/, /^Chrome · CH-\d+$/]);
+  await expect(panel.getByText('Resultados en todas las gamas (2)')).toBeVisible();
+  // La pestaña activa no cambia ni filtra, y la búsqueda se conserva.
+  await expect(pestana(page, 'Estándar')).toHaveAttribute('aria-selected', 'true');
   await expect(buscador).toHaveValue('durazno');
-  await expect(panel.locator('.cg-card__name')).toHaveText(['Durazno']);
+  await panel.getByRole('button', { name: /^Elegir Durazno \(CH-/ }).click();
+  await expect(buscador).toHaveValue('durazno');
+  await expect(barraLista(page).getByText('1 color elegido')).toBeVisible();
 
-  // Sin coincidencias en ninguna gama se mantiene el mensaje original, sin sugerencias.
+  // Sin coincidencias en ninguna gama hay un mensaje y ninguna tarjeta.
   await buscador.fill('zzzz');
-  await expect(panel.getByText('Prueba con otra gama o pregúntanos por WhatsApp.', { exact: false })).toBeVisible();
-  await expect(panel.getByText('Encontrado en:')).toHaveCount(0);
+  await expect(panel.locator('.cg-card')).toHaveCount(0);
+  await expect(panel.getByText('No encontramos “zzzz” en ninguna gama.', { exact: false })).toBeVisible();
+
+  // Tocar una pestaña borra la búsqueda y muestra esa gama.
+  await pestana(page, 'Chrome').click();
+  await expect(buscador).toHaveValue('');
+  await expect(pestana(page, 'Chrome')).toHaveAttribute('aria-selected', 'true');
+  await expect(panel.locator('.cg-card')).toHaveCount(33);
 });
 
 test('the cart button shows stacked thumbnails with +N and the panel rows show their photo', async ({ page }) => {
@@ -309,7 +326,7 @@ test('the cart button shows stacked thumbnails with +N and the panel rows show t
   await expect(miniaturas).toHaveCount(3);
   await expect(carrito.locator('.cg-cart__more')).toHaveText('+2');
   // La más reciente va primero (encima de la pila).
-  await expect(miniaturas.first()).toHaveAttribute('src', '/colores/glomex/estandar/rosa-pink.webp');
+  await expect(miniaturas.first()).toHaveAttribute('src', '/colores/glomex/estandar/rosa-pink-320.webp');
   for (let index = 0; index < 3; index += 1) {
     await expect.poll(() => miniaturas.nth(index).evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
   }
@@ -451,9 +468,9 @@ test('a proposal link opens the list panel with the notice, colors grouped in ca
     .searchParams.get('text');
   expect(texto).toBe([
     ENCABEZADO,
-    '• Estándar · Rosa pink (ES-05)',
-    '• Retro · Marfil (RE-21)',
-    '• Chrome · Dorado mate (CH-33)',
+    '• Estándar · Rosa pink (ES-05) — 12" × cantidad por definir',
+    '• Retro · Marfil (RE-21) — 12" × cantidad por definir',
+    '• Chrome · Dorado mate (CH-33) — 12" × cantidad por definir',
   ].join('\n'));
 
   // Sin ?gama=, la pestaña activa es la gama del primer color de la propuesta.
@@ -560,4 +577,476 @@ test('"Copiar link de esta lista" uses navigator.share when available', async ({
     title: 'Mi lista de colores Glomex',
     url: `${origin}/?colores=ES-05,RE-21,CH-33#colores`,
   });
+});
+
+// Medida y cantidad por color (TAREA-021).
+const textoWhatsApp = async (lista) => new URL(
+  await lista.getByRole('link', { name: 'Enviar mis colores por WhatsApp' }).getAttribute('href'),
+).searchParams.get('text');
+
+test('each list row has a size selector (fixed text for single-size gamas) and a quantity stepper in the message', async ({ page }) => {
+  await page.goto('/?gama=hazy#colores');
+  const panel = seccion(page).getByRole('tabpanel');
+  await panel.getByRole('button', { name: 'Elegir Gris humo (HZ-01)' }).click();
+  await pestana(page, 'Chrome').click();
+  await panel.getByRole('button', { name: 'Elegir Dorado mate (CH-33)' }).click();
+
+  await botonCarrito(page).click();
+  const lista = panelLista(page);
+  const medida = lista.getByRole('combobox', { name: 'Medida de Dorado mate (CH-33)' });
+  await expect(medida).toHaveValue('12"');
+  await expect(medida.locator('option')).toHaveText(['5"', '10"', '12"', '18"', '36"']);
+  // Hazy solo tiene 12": texto fijo, sin selector.
+  await expect(lista.getByRole('combobox', { name: /Gris humo/ })).toHaveCount(0);
+  const filaHazy = lista.locator('.cg-row').filter({ hasText: 'HZ-01' });
+  await expect(filaHazy.locator('.cg-opt__fixed')).toHaveText(/Medida\s*12"/);
+
+  const cantidad = lista.getByRole('textbox', { name: 'Piezas de Dorado mate (CH-33)' });
+  const menos = lista.getByRole('button', { name: 'Una pieza menos de Dorado mate (CH-33)' });
+  const mas = lista.getByRole('button', { name: 'Una pieza más de Dorado mate (CH-33)' });
+  await expect(cantidad).toHaveValue('');
+  await expect(menos).toHaveAttribute('aria-disabled', 'true');
+  expect(await textoWhatsApp(lista)).toBe([
+    ENCABEZADO,
+    '• Chrome · Dorado mate (CH-33) — 12" × cantidad por definir',
+    '• Hazy · Gris humo (HZ-01) — 12" × cantidad por definir',
+  ].join('\n'));
+
+  await medida.selectOption('18"');
+  await cantidad.fill('50');
+  await mas.click();
+  await expect(cantidad).toHaveValue('51');
+  await menos.click();
+  await expect(cantidad).toHaveValue('50');
+  await lista.getByRole('button', { name: 'Una pieza más de Gris humo (HZ-01)' }).click();
+  await expect(lista.getByRole('textbox', { name: 'Piezas de Gris humo (HZ-01)' })).toHaveValue('1');
+  expect(await textoWhatsApp(lista)).toBe([
+    ENCABEZADO,
+    '• Chrome · Dorado mate (CH-33) — 18" × 50 pzas',
+    '• Hazy · Gris humo (HZ-01) — 12" × 1 pza',
+  ].join('\n'));
+  // La barra usa el mismo mensaje.
+  const enviarBarra = barraLista(page).getByRole('link', { name: 'Enviar mis colores por WhatsApp' });
+  expect(new URL(await enviarBarra.getAttribute('href')).searchParams.get('text')).toContain('18" × 50 pzas');
+
+  // Letras, cero y vacío: queda "por definir"; el mínimo de "−" es 1.
+  await cantidad.fill('abc');
+  await expect(cantidad).toHaveValue('');
+  await cantidad.fill('0');
+  await expect(cantidad).toHaveValue('');
+  await cantidad.fill('1');
+  await menos.click({ force: true });
+  await expect(cantidad).toHaveValue('1');
+  await expect(menos).toHaveAttribute('aria-disabled', 'true');
+
+  // Objetivos táctiles de al menos 44px.
+  for (const control of [medida, cantidad, menos, mas]) {
+    const box = await control.boundingBox();
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+  for (const control of [menos, mas]) {
+    const box = await control.boundingBox();
+    expect(box.width).toBeGreaterThanOrEqual(44);
+  }
+
+  // Quitar un color y volver a agregarlo olvida su medida y cantidad.
+  await lista.getByRole('button', { name: 'Quitar Chrome Dorado mate (CH-33)' }).click();
+  await page.keyboard.press('Escape');
+  await panel.getByRole('button', { name: 'Elegir Dorado mate (CH-33)' }).click();
+  await botonCarrito(page).click();
+  await expect(lista.getByRole('combobox', { name: 'Medida de Dorado mate (CH-33)' })).toHaveValue('12"');
+  await expect(lista.getByRole('textbox', { name: 'Piezas de Dorado mate (CH-33)' })).toHaveValue('');
+});
+
+test('the list rows fit at 390px without horizontal scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?colores=CH-33:18:50,HZ-01,ES-05#colores');
+  const lista = panelLista(page);
+  await expect(lista).toBeVisible();
+  const anchoLista = (await lista.boundingBox()).width;
+  for (const fila of await lista.locator('.cg-row').all()) {
+    const box = await fila.boundingBox();
+    expect(box.width).toBeLessThanOrEqual(anchoLista);
+  }
+  expect(await lista.evaluate((el) => el.querySelector('.cg-sheet__body').scrollWidth
+    <= el.querySelector('.cg-sheet__body').clientWidth)).toBe(true);
+});
+
+test('a proposal link with size and quantity loads them, keeps old links working and copies them back', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__copiado = null;
+    Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (texto) => { window.__copiado = texto; } },
+      configurable: true,
+    });
+  });
+  // RE-21:7 → medida inválida, queda 12"; ES-05::abc → cantidad inválida, se ignora.
+  await page.goto('/?colores=CH-33:12:50,RE-21:18,ES-05:7:abc#colores');
+  const lista = panelLista(page);
+  await expect(lista.getByText(AVISO_PROPUESTA)).toBeVisible();
+  await expect(lista.getByRole('combobox', { name: 'Medida de Dorado mate (CH-33)' })).toHaveValue('12"');
+  await expect(lista.getByRole('textbox', { name: 'Piezas de Dorado mate (CH-33)' })).toHaveValue('50');
+  await expect(lista.getByRole('combobox', { name: 'Medida de Marfil (RE-21)' })).toHaveValue('18"');
+  await expect(lista.getByRole('textbox', { name: 'Piezas de Marfil (RE-21)' })).toHaveValue('');
+  await expect(lista.getByRole('combobox', { name: 'Medida de Rosa pink (ES-05)' })).toHaveValue('12"');
+  expect(await textoWhatsApp(lista)).toBe([
+    ENCABEZADO,
+    '• Estándar · Rosa pink (ES-05) — 12" × cantidad por definir',
+    '• Retro · Marfil (RE-21) — 18" × cantidad por definir',
+    '• Chrome · Dorado mate (CH-33) — 12" × 50 pzas',
+  ].join('\n'));
+
+  await lista.getByRole('button', { name: 'Copiar link de esta lista' }).click();
+  const origin = new URL(page.url()).origin;
+  await expect.poll(() => page.evaluate(() => window.__copiado))
+    .toBe(`${origin}/?colores=ES-05,RE-21:18,CH-33:12:50#colores`);
+});
+
+test('changing size or quantity of a proposal color counts as modifying it', async ({ page }) => {
+  await page.goto('/?gama=chrome&colores=CH-33:12:50,RE-21#colores');
+  const lista = panelLista(page);
+  await expect(lista.getByText(AVISO_PROPUESTA)).toBeVisible();
+  await lista.getByRole('button', { name: 'Una pieza más de Marfil (RE-21)' }).click();
+  await expect(lista.getByText(AVISO_PROPUESTA)).toHaveCount(0);
+  await expect.poll(() => new URL(page.url()).searchParams.has('colores')).toBe(false);
+  expect(new URL(page.url()).searchParams.get('gama')).toBe('chrome');
+
+  await page.goto('/?colores=CH-33:12:50,RE-21#colores');
+  const otra = panelLista(page);
+  await expect(otra.getByText(AVISO_PROPUESTA)).toBeVisible();
+  await otra.getByRole('combobox', { name: 'Medida de Dorado mate (CH-33)' }).selectOption('18"');
+  await expect(otra.getByText(AVISO_PROPUESTA)).toHaveCount(0);
+  await expect.poll(() => new URL(page.url()).searchParams.has('colores')).toBe(false);
+});
+
+// Colores agotados (TAREA-022a): configuracion.colores_agotados vía REST.
+async function mockAgotados(page, codigos) {
+  // Se registra después de mockExternal, así que tiene prioridad. Con
+  // maybeSingle en un GET, supabase-js pide un arreglo y toma el primer elemento.
+  await page.route('**/rest/v1/configuracion*', async (route) => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+      return;
+    }
+    await route.fulfill({ json: [{ valor: codigos }], headers: { 'access-control-allow-origin': '*' } });
+  });
+}
+
+test('sold-out colors show the label and a disabled + button', async ({ page }) => {
+  await mockAgotados(page, ['CH-33']);
+  const peticion = page.waitForRequest((req) => req.url().includes('/rest/v1/configuracion'));
+  await page.goto('/?gama=chrome#colores');
+  const url = new URL((await peticion).url());
+  expect(url.searchParams.get('clave')).toBe('eq.colores_agotados');
+
+  const panel = seccion(page).getByRole('tabpanel');
+  const agotado = panel.getByRole('button', { name: 'Dorado mate (CH-33), agotado' });
+  await expect(agotado).toBeDisabled();
+  const tarjeta = panel.locator('.cg-card').filter({ hasText: 'CH-33' });
+  await expect(tarjeta.getByText('Agotado', { exact: true })).toBeVisible();
+  await agotado.click({ force: true });
+  await expect(barraLista(page)).toHaveCount(0);
+  // Los demás colores se pueden elegir.
+  await expect(panel.getByRole('button', { name: 'Elegir Arena (CH-01)' })).toBeEnabled();
+  await expect(panel.locator('.cg-card__agotado')).toHaveCount(1);
+});
+
+test('a sold-out color from a proposal is loaded with a notice in its row and marked in the message', async ({ page }) => {
+  await mockAgotados(page, ['CH-33']);
+  await page.goto('/?colores=CH-33:12:50,ES-05#colores');
+  const lista = panelLista(page);
+  await expect(lista).toHaveAccessibleName('Mi lista de colores (2)');
+  const fila = lista.locator('.cg-row').filter({ hasText: 'CH-33' });
+  await expect(fila.getByText('Agotado — pregúntanos por una alternativa')).toBeVisible();
+  await expect(lista.locator('.cg-row').filter({ hasText: 'ES-05' }).getByText(/Agotado/)).toHaveCount(0);
+  await expect.poll(() => textoWhatsApp(lista)).toBe([
+    ENCABEZADO,
+    '• Estándar · Rosa pink (ES-05) — 12" × cantidad por definir',
+    '• Chrome · Dorado mate (CH-33) — 12" × 50 pzas (agotado)',
+  ].join('\n'));
+
+  // Ya elegido, su tarjeta permite quitarlo.
+  await page.keyboard.press('Escape');
+  const panel = seccion(page).getByRole('tabpanel');
+  await expect(panel.getByRole('button', { name: 'Elegir Dorado mate (CH-33)' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.locator('.cg-card').filter({ hasText: 'CH-33' }).getByText('Agotado', { exact: true })).toBeVisible();
+});
+
+test('without readable sold-out data nothing is marked and no errors appear', async ({ page }) => {
+  const errores = [];
+  page.on('pageerror', (error) => errores.push(error.message));
+  page.on('console', (mensaje) => { if (mensaje.type() === 'error') errores.push(mensaje.text()); });
+  await page.route('https://www.googletagmanager.com/**', (route) => route.fulfill({ body: '' }));
+  // mockExternal responde [] (sin fila o RLS que no deja leerla).
+  await page.goto('/?gama=chrome#colores');
+  const panel = seccion(page).getByRole('tabpanel');
+  await expect(panel.getByRole('button', { name: 'Elegir Dorado mate (CH-33)' })).toBeEnabled();
+  await page.waitForLoadState('networkidle');
+  await expect(panel.locator('.cg-card__agotado')).toHaveCount(0);
+  expect(errores).toEqual([]);
+});
+
+// Evento de GA por color enviado (TAREA-024).
+test('sending the list fires one colores_color_enviado event per color', async ({ page }) => {
+  // index.html define gtag() que empuja a dataLayer; gtag.js no se descarga.
+  await page.route('https://www.googletagmanager.com/**', (route) => route.fulfill({ body: '' }));
+  await page.goto('/?colores=CH-33:18:50,ES-05#colores');
+  const lista = panelLista(page);
+  await lista.getByRole('link', { name: 'Enviar mis colores por WhatsApp' }).click();
+  const eventos = () => page.evaluate(() => (window.dataLayer ?? []).map((args) => Array.from(args)));
+  await expect.poll(async () => (await eventos())
+    .filter(([tipo, nombre]) => tipo === 'event' && nombre === 'colores_color_enviado')
+    .map(([, , params]) => params)).toEqual([
+    { codigo: 'ES-05', gama: 'estandar', medida: '12"' },
+    { codigo: 'CH-33', gama: 'chrome', medida: '18"', cantidad: 50 },
+  ]);
+  const generales = (await eventos())
+    .filter(([tipo, nombre]) => tipo === 'event' && nombre === 'colores_whatsapp_click');
+  expect(generales).toHaveLength(1);
+});
+
+// Varias medidas del mismo color (TAREA-028).
+const filaColor = (lista, codigo) => lista.locator('.cg-row').filter({ hasText: codigo });
+
+test('"Agregar otra medida" adds lines to one color and the WhatsApp message has one line per size', async ({ page }) => {
+  await page.goto('/#colores');
+  const panel = seccion(page).getByRole('tabpanel');
+  await panel.getByRole('button', { name: 'Elegir Rojo (ES-02)' }).click();
+  await botonCarrito(page).click();
+  const lista = panelLista(page);
+  const fila = filaColor(lista, 'ES-02');
+  const agregar = fila.getByRole('button', { name: 'Agregar otra medida de Rojo (ES-02)' });
+  // Con una sola línea no hay botón para quitarla (para eso está la basura).
+  await expect(fila.getByRole('button', { name: /^Quitar \d+" de Rojo/ })).toHaveCount(0);
+
+  await agregar.click();
+  // La línea nueva toma la siguiente medida libre de la gama y recibe el foco.
+  const segunda = lista.getByRole('combobox', { name: 'Medida de Rojo (ES-02), línea 2' });
+  await expect(segunda).toHaveValue('5"');
+  await expect(segunda).toBeFocused();
+  await agregar.click();
+  await expect(lista.getByRole('combobox', { name: 'Medida de Rojo (ES-02), línea 3' })).toHaveValue('10"');
+
+  // Sigue siendo una sola fila y un solo color.
+  await expect(lista.locator('.cg-row')).toHaveCount(1);
+  await expect(lista).toHaveAccessibleName('Mi lista de colores (1)');
+  await expect(barraLista(page).getByText('1 color elegido')).toBeVisible();
+  await expect(lista.getByText('1 color · 3 medidas')).toBeVisible();
+
+  // Las medidas usadas por otras líneas quedan deshabilitadas en cada selector.
+  const primera = lista.getByRole('combobox', { name: 'Medida de Rojo (ES-02), línea 1' });
+  await expect(primera.locator('option:disabled')).toHaveText(['5"', '10"']);
+
+  await lista.getByRole('textbox', { name: 'Piezas de Rojo (ES-02), 5"' }).fill('100');
+  await lista.getByRole('textbox', { name: 'Piezas de Rojo (ES-02), 12"' }).fill('50');
+  const esperado = [
+    ENCABEZADO,
+    '• Estándar · Rojo (ES-02) — 5" × 100 pzas',
+    '• Estándar · Rojo (ES-02) — 10" × cantidad por definir',
+    '• Estándar · Rojo (ES-02) — 12" × 50 pzas',
+  ].join('\n');
+  expect(await textoWhatsApp(lista)).toBe(esperado);
+  const enviarBarra = barraLista(page).getByRole('link', { name: 'Enviar mis colores por WhatsApp' });
+  expect(new URL(await enviarBarra.getAttribute('href')).searchParams.get('text')).toBe(esperado);
+
+  // Al llegar a todas las medidas de la gama, el botón desaparece.
+  await agregar.click();
+  await agregar.click();
+  await expect(lista.getByRole('combobox', { name: /^Medida de Rojo \(ES-02\), línea/ })).toHaveCount(5);
+  await expect(agregar).toHaveCount(0);
+
+  // Objetivos táctiles de al menos 44px.
+  for (const control of [
+    fila.getByRole('button', { name: 'Quitar 5" de Rojo (ES-02)' }),
+    fila.getByRole('button', { name: 'Una pieza más de Rojo (ES-02), 5"' }),
+    primera,
+  ]) {
+    const box = await control.boundingBox();
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+});
+
+test('single-size gamas do not offer another size', async ({ page }) => {
+  await page.goto('/?colores=HZ-01#colores');
+  const lista = panelLista(page);
+  await expect(filaColor(lista, 'HZ-01').locator('.cg-opt__fixed')).toHaveText(/Medida\s*12"/);
+  await expect(lista.getByRole('button', { name: /Agregar otra medida/ })).toHaveCount(0);
+});
+
+test('a proposal with two sizes of one color shows one row with two lines; removing a line updates the list', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__copiado = null;
+    Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (texto) => { window.__copiado = texto; } },
+      configurable: true,
+    });
+  });
+  await page.goto('/?colores=ES-02:5:100,ES-02:10:50#colores');
+  const lista = panelLista(page);
+  await expect(lista).toHaveAccessibleName('Mi lista de colores (1)');
+  await expect(lista.getByText(AVISO_PROPUESTA)).toBeVisible();
+  await expect(lista.locator('.cg-row')).toHaveCount(1);
+  const fila = filaColor(lista, 'ES-02');
+  await expect(fila.locator('.cg-row__opts')).toHaveCount(2);
+  await expect(lista.getByRole('combobox', { name: 'Medida de Rojo (ES-02), línea 1' })).toHaveValue('5"');
+  await expect(lista.getByRole('textbox', { name: 'Piezas de Rojo (ES-02), 5"' })).toHaveValue('100');
+  await expect(lista.getByRole('combobox', { name: 'Medida de Rojo (ES-02), línea 2' })).toHaveValue('10"');
+  await expect(lista.getByRole('textbox', { name: 'Piezas de Rojo (ES-02), 10"' })).toHaveValue('50');
+  expect(await textoWhatsApp(lista)).toBe([
+    ENCABEZADO,
+    '• Estándar · Rojo (ES-02) — 5" × 100 pzas',
+    '• Estándar · Rojo (ES-02) — 10" × 50 pzas',
+  ].join('\n'));
+  // El link copiado reproduce la propuesta.
+  await lista.getByRole('button', { name: 'Copiar link de esta lista' }).click();
+  const origin = new URL(page.url()).origin;
+  await expect.poll(() => page.evaluate(() => window.__copiado))
+    .toBe(`${origin}/?colores=ES-02:5:100,ES-02:10:50#colores`);
+
+  // Quitar una línea cuenta como modificar la propuesta.
+  await fila.getByRole('button', { name: 'Quitar 5" de Rojo (ES-02)' }).click();
+  await expect(fila.locator('.cg-row__opts')).toHaveCount(1);
+  await expect(lista.getByText(AVISO_PROPUESTA)).toHaveCount(0);
+  await expect.poll(() => new URL(page.url()).searchParams.has('colores')).toBe(false);
+  // Con una sola línea vuelven los nombres de siempre y no hay botón para quitarla.
+  await expect(lista.getByRole('combobox', { name: 'Medida de Rojo (ES-02)', exact: true })).toHaveValue('10"');
+  await expect(fila.getByRole('button', { name: /^Quitar 10" de Rojo/ })).toHaveCount(0);
+  await expect(lista.getByRole('combobox', { name: 'Medida de Rojo (ES-02)', exact: true })).toBeFocused();
+  expect(await textoWhatsApp(lista)).toBe([ENCABEZADO, '• Estándar · Rojo (ES-02) — 10" × 50 pzas'].join('\n'));
+  await expect(lista).toHaveAccessibleName('Mi lista de colores (1)');
+});
+
+test('a sold-out color with several sizes marks every line and sends one GA event per line', async ({ page }) => {
+  await mockAgotados(page, ['ES-02']);
+  await page.route('https://www.googletagmanager.com/**', (route) => route.fulfill({ body: '' }));
+  await page.goto('/?colores=ES-02:12:50,ES-02:5:100#colores');
+  const lista = panelLista(page);
+  await expect.poll(() => textoWhatsApp(lista)).toBe([
+    ENCABEZADO,
+    '• Estándar · Rojo (ES-02) — 5" × 100 pzas (agotado)',
+    '• Estándar · Rojo (ES-02) — 12" × 50 pzas (agotado)',
+  ].join('\n'));
+  await lista.getByRole('link', { name: 'Enviar mis colores por WhatsApp' }).click();
+  const eventos = () => page.evaluate(() => (window.dataLayer ?? []).map((args) => Array.from(args)));
+  await expect.poll(async () => (await eventos())
+    .filter(([tipo, nombre]) => tipo === 'event' && nombre === 'colores_color_enviado')
+    .map(([, , params]) => params)).toEqual([
+    { codigo: 'ES-02', gama: 'estandar', medida: '5"', cantidad: 100 },
+    { codigo: 'ES-02', gama: 'estandar', medida: '12"', cantidad: 50 },
+  ]);
+});
+
+test('the row with several sizes fits at 390px without horizontal scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?colores=ES-02:5:100,ES-02:10:50,ES-02:12:50#colores');
+  const lista = panelLista(page);
+  await expect(lista.locator('.cg-row__opts')).toHaveCount(3);
+  expect(await lista.evaluate((el) => el.querySelector('.cg-sheet__body').scrollWidth
+    <= el.querySelector('.cg-sheet__body').clientWidth)).toBe(true);
+  const fila = await lista.locator('.cg-row').boundingBox();
+  for (const control of await lista.locator('.cg-row__opts button, .cg-row__opts select, .cg-row__opts input').all()) {
+    const box = await control.boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(fila.x + fila.width);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+});
+
+// Buscador en todas las gamas (TAREA-030).
+test('searching "rojo" lists the reds of several gamas, each labeled with its gama', async ({ page }) => {
+  await page.goto('/?gama=retro#colores');
+  const panel = seccion(page).getByRole('tabpanel');
+  const buscador = panel.getByRole('searchbox');
+  await expect(buscador).toHaveAttribute('placeholder', 'Busca un color (rojo, CH-33)');
+  await buscador.fill('ROJO');
+  const etiquetas = panel.locator('.cg-card .cg-code');
+  await expect(etiquetas.first()).toHaveText('Estándar · ES-02');
+  await expect(etiquetas.filter({ hasText: 'Pastel · PA-02' })).toHaveCount(1);
+  await expect(etiquetas.filter({ hasText: 'Retro · RE-16' })).toHaveCount(1);
+  await expect(etiquetas.filter({ hasText: 'Chrome · CH-18' })).toHaveCount(1);
+  for (const nombre of await panel.locator('.cg-card__name').allTextContents()) {
+    expect(nombre.toLowerCase()).toContain('rojo');
+  }
+  const total = await panel.locator('.cg-card').count();
+  await expect(panel.getByText(`Resultados en todas las gamas (${total})`)).toBeVisible();
+  await expect(seccion(page).getByRole('status').filter({ hasText: `${total} colores encontrados en todas las gamas` }))
+    .toHaveCount(1);
+});
+
+test('searching "dorado chrome" leaves only the Chrome golds; codes work with or without a dash', async ({ page }) => {
+  await page.goto('/#colores');
+  const panel = seccion(page).getByRole('tabpanel');
+  const buscador = panel.getByRole('searchbox');
+  await buscador.fill('dorado chrome');
+  const etiquetas = panel.locator('.cg-card .cg-code');
+  await expect(etiquetas.first()).toBeVisible();
+  for (const etiqueta of await etiquetas.allTextContents()) expect(etiqueta).toMatch(/^Chrome · CH-\d+$/);
+  for (const nombre of await panel.locator('.cg-card__name').allTextContents()) expect(nombre).toMatch(/^Dorado/);
+  await expect(etiquetas.filter({ hasText: 'CH-33' })).toHaveCount(1);
+
+  await buscador.fill('ch33');
+  await expect(panel.locator('.cg-card__name')).toHaveText(['Dorado mate']);
+  await buscador.fill('rojo pastel');
+  await expect(etiquetas).toHaveText(['Pastel · PA-02']);
+});
+
+test('adds three colors in a row from the search without losing the text or focus, and × clears it', async ({ page }) => {
+  await page.goto('/#colores');
+  const panel = seccion(page).getByRole('tabpanel');
+  const buscador = panel.getByRole('searchbox');
+  await buscador.fill('rojo');
+  for (const nombre of ['Rojo (ES-02)', 'Rojo pastel (PA-02)', 'Rojo (CH-18)']) {
+    const boton = panel.getByRole('button', { name: `Elegir ${nombre}` });
+    await boton.click();
+    await expect(boton).toHaveAttribute('aria-pressed', 'true');
+    await expect(boton).toBeFocused();
+    await expect(buscador).toHaveValue('rojo');
+  }
+  await expect(barraLista(page).getByText('3 colores elegidos')).toBeVisible();
+
+  const limpiar = panel.getByRole('button', { name: 'Borrar búsqueda' });
+  const box = await limpiar.boundingBox();
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  await limpiar.click();
+  await expect(buscador).toHaveValue('');
+  await expect(buscador).toBeFocused();
+  await expect(limpiar).toHaveCount(0);
+  // Vuelve a la gama activa, sin etiqueta de gama en las tarjetas.
+  await expect(panel.getByText('Medidas:')).toBeVisible();
+  await expect(panel.locator('.cg-card')).toHaveCount(17);
+  await expect(panel.locator('.cg-card .cg-code').first()).toHaveText('ES-01');
+
+  await botonCarrito(page).click();
+  await expect(panelLista(page).locator('.cg-row__meta')).toHaveText([
+    'Gama Estándar · ES-02', 'Gama Pastel · PA-02', 'Gama Chrome · CH-18',
+  ]);
+});
+
+test('Enter adds the only result and announces it; sold-out or ambiguous results are not added', async ({ page }) => {
+  await mockAgotados(page, ['CH-33']);
+  await page.goto('/#colores');
+  const panel = seccion(page).getByRole('tabpanel');
+  const buscador = panel.getByRole('searchbox');
+
+  await buscador.fill('rojo');
+  await buscador.press('Enter');
+  await expect(barraLista(page)).toHaveCount(0);
+
+  await buscador.fill('rojo pastel');
+  await buscador.press('Enter');
+  await expect(seccion(page).getByRole('status').filter({ hasText: 'Rojo pastel agregado' })).toHaveCount(1);
+  await expect(panel.getByRole('button', { name: 'Elegir Rojo pastel (PA-02)' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(buscador).toBeFocused();
+  await expect(buscador).toHaveValue('rojo pastel');
+  await buscador.press('Enter');
+  await expect(seccion(page).getByRole('status').filter({ hasText: 'Rojo pastel ya está en tu lista' })).toHaveCount(1);
+  await expect(barraLista(page).getByText('1 color elegido')).toBeVisible();
+
+  await buscador.fill('ch-33');
+  await expect(panel.getByRole('button', { name: 'Dorado mate (CH-33), agotado' })).toBeDisabled();
+  await buscador.press('Enter');
+  await expect(seccion(page).getByRole('status').filter({ hasText: 'Dorado mate está agotado' })).toHaveCount(1);
+  await expect(barraLista(page).getByText('1 color elegido')).toBeVisible();
 });
