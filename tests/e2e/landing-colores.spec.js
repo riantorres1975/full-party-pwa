@@ -22,6 +22,10 @@ async function mockExternal(page) {
 const seccion = (page) => page.locator('#colores');
 // Las pestañas muestran el conteo de la gama ("Chrome · 33", TAREA-013).
 const pestana = (page, nombre) => seccion(page).getByRole('tab', { name: new RegExp(`^${nombre} · \\d+$`) });
+// Desde TAREA-034 el buscador va en la barra de gamas (fija en celular), fuera del tabpanel.
+const buscadorColores = (page) => seccion(page).locator('.cg-toolbar').getByRole('searchbox');
+// Desde TAREA-035 las cuadrículas de gamas ya visitadas siguen montadas pero ocultas:
+// las comprobaciones de tarjetas miran solo la cuadrícula visible.
 const gamaEnUrl = (page) => new URL(page.url()).searchParams.get('gama');
 const barraLista = (page) => page.getByRole('region', { name: 'Tu lista de colores' });
 // Botón tipo carrito de la barra (TAREA-014): "N colores elegidos · Ver mi lista".
@@ -75,12 +79,12 @@ test('switches gamas with click and arrow keys and keeps ?gama= in sync', async 
 test('searches colors by name ignoring accents and shows the empty message', async ({ page }) => {
   await page.goto('/#colores');
   const panel = seccion(page).getByRole('tabpanel');
-  const buscador = panel.getByRole('searchbox');
+  const buscador = buscadorColores(page);
 
   await buscador.fill('bebe');
-  const nombres = panel.locator('.cg-card__name');
+  const nombres = panel.locator('.cg-grid:not([hidden]) .cg-card__name');
   // Desde TAREA-030 busca en todas las gamas: primero Estándar (en su orden), luego las demás.
-  const etiquetas = panel.locator('.cg-card .cg-code');
+  const etiquetas = panel.locator('.cg-grid:not([hidden]) .cg-card .cg-code');
   await expect(nombres.nth(0)).toHaveText('Rosa bebé');
   await expect(nombres.nth(1)).toHaveText('Azul bebé');
   await expect(etiquetas.nth(0)).toHaveText('Estándar · ES-04');
@@ -222,7 +226,7 @@ test('every photo of a gama loads without broken images', async ({ page }) => {
     if (response.url().includes('/colores/glomex/') && !response.ok()) fallidas.push(response.url());
   });
   await page.goto('/?gama=trendy#colores');
-  const fotos = seccion(page).getByRole('tabpanel').locator('.cg-card__photo img');
+  const fotos = seccion(page).getByRole('tabpanel').locator('.cg-grid:not([hidden]) .cg-card__photo img');
   await expect(fotos.first()).toBeVisible();
 
   const total = await fotos.count();
@@ -273,7 +277,7 @@ test('the color dialog navigates with Anterior/Siguiente and arrow keys within t
   await expect(dialogo).toBeHidden();
 
   // Con búsqueda, la navegación recorre solo los colores visibles.
-  await panel.getByRole('searchbox').fill('bebe');
+  await buscadorColores(page).fill('bebe');
   await panel.getByRole('button', { name: 'Ver en grande: Globo Glomex Azul bebé, gama Estándar' }).click();
   await expect(dialogo.getByText('2 de 2')).toBeVisible();
   await expect(dialogo.getByRole('button', { name: 'Siguiente', exact: true })).toBeDisabled();
@@ -287,12 +291,12 @@ test('the color dialog navigates with Anterior/Siguiente and arrow keys within t
 test('a search finds colors that are not in the active gama and keeps the search', async ({ page }) => {
   await page.goto('/#colores');
   const panel = seccion(page).getByRole('tabpanel');
-  const buscador = panel.getByRole('searchbox');
+  const buscador = buscadorColores(page);
 
   await buscador.fill('durazno');
   // Durazno no existe en Estándar: aparecen el de Retro y el de Chrome, en orden de catálogo.
-  await expect(panel.locator('.cg-card__name')).toHaveText(['Durazno', 'Durazno']);
-  await expect(panel.locator('.cg-card .cg-code')).toHaveText([/^Retro · RE-\d+$/, /^Chrome · CH-\d+$/]);
+  await expect(panel.locator('.cg-grid:not([hidden]) .cg-card__name')).toHaveText(['Durazno', 'Durazno']);
+  await expect(panel.locator('.cg-grid:not([hidden]) .cg-card .cg-code')).toHaveText([/^Retro · RE-\d+$/, /^Chrome · CH-\d+$/]);
   await expect(panel.getByText('Resultados en todas las gamas (2)')).toBeVisible();
   // La pestaña activa no cambia ni filtra, y la búsqueda se conserva.
   await expect(pestana(page, 'Estándar')).toHaveAttribute('aria-selected', 'true');
@@ -303,14 +307,14 @@ test('a search finds colors that are not in the active gama and keeps the search
 
   // Sin coincidencias en ninguna gama hay un mensaje y ninguna tarjeta.
   await buscador.fill('zzzz');
-  await expect(panel.locator('.cg-card')).toHaveCount(0);
+  await expect(panel.locator('.cg-grid:not([hidden]) .cg-card')).toHaveCount(0);
   await expect(panel.getByText('No encontramos “zzzz” en ninguna gama.', { exact: false })).toBeVisible();
 
   // Tocar una pestaña borra la búsqueda y muestra esa gama.
   await pestana(page, 'Chrome').click();
   await expect(buscador).toHaveValue('');
   await expect(pestana(page, 'Chrome')).toHaveAttribute('aria-selected', 'true');
-  await expect(panel.locator('.cg-card')).toHaveCount(33);
+  await expect(panel.locator('.cg-grid:not([hidden]) .cg-card')).toHaveCount(33);
 });
 
 test('the cart button shows stacked thumbnails with +N and the panel rows show their photo', async ({ page }) => {
@@ -743,13 +747,13 @@ test('sold-out colors show the label and a disabled + button', async ({ page }) 
   const panel = seccion(page).getByRole('tabpanel');
   const agotado = panel.getByRole('button', { name: 'Dorado mate (CH-33), agotado' });
   await expect(agotado).toBeDisabled();
-  const tarjeta = panel.locator('.cg-card').filter({ hasText: 'CH-33' });
+  const tarjeta = panel.locator('.cg-grid:not([hidden]) .cg-card').filter({ hasText: 'CH-33' });
   await expect(tarjeta.getByText('Agotado', { exact: true })).toBeVisible();
   await agotado.click({ force: true });
   await expect(barraLista(page)).toHaveCount(0);
   // Los demás colores se pueden elegir.
   await expect(panel.getByRole('button', { name: 'Elegir Arena (CH-01)' })).toBeEnabled();
-  await expect(panel.locator('.cg-card__agotado')).toHaveCount(1);
+  await expect(panel.locator('.cg-grid:not([hidden]) .cg-card__agotado')).toHaveCount(1);
 });
 
 test('a sold-out color from a proposal is loaded with a notice in its row and marked in the message', async ({ page }) => {
@@ -770,7 +774,7 @@ test('a sold-out color from a proposal is loaded with a notice in its row and ma
   await page.keyboard.press('Escape');
   const panel = seccion(page).getByRole('tabpanel');
   await expect(panel.getByRole('button', { name: 'Elegir Dorado mate (CH-33)' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(panel.locator('.cg-card').filter({ hasText: 'CH-33' }).getByText('Agotado', { exact: true })).toBeVisible();
+  await expect(panel.locator('.cg-grid:not([hidden]) .cg-card').filter({ hasText: 'CH-33' }).getByText('Agotado', { exact: true })).toBeVisible();
 });
 
 test('without readable sold-out data nothing is marked and no errors appear', async ({ page }) => {
@@ -783,7 +787,7 @@ test('without readable sold-out data nothing is marked and no errors appear', as
   const panel = seccion(page).getByRole('tabpanel');
   await expect(panel.getByRole('button', { name: 'Elegir Dorado mate (CH-33)' })).toBeEnabled();
   await page.waitForLoadState('networkidle');
-  await expect(panel.locator('.cg-card__agotado')).toHaveCount(0);
+  await expect(panel.locator('.cg-grid:not([hidden]) .cg-card__agotado')).toHaveCount(0);
   expect(errores).toEqual([]);
 });
 
@@ -957,18 +961,18 @@ test('the row with several sizes fits at 390px without horizontal scroll', async
 test('searching "rojo" lists the reds of several gamas, each labeled with its gama', async ({ page }) => {
   await page.goto('/?gama=retro#colores');
   const panel = seccion(page).getByRole('tabpanel');
-  const buscador = panel.getByRole('searchbox');
+  const buscador = buscadorColores(page);
   await expect(buscador).toHaveAttribute('placeholder', 'Busca un color (rojo, CH-33)');
   await buscador.fill('ROJO');
-  const etiquetas = panel.locator('.cg-card .cg-code');
+  const etiquetas = panel.locator('.cg-grid:not([hidden]) .cg-card .cg-code');
   await expect(etiquetas.first()).toHaveText('Estándar · ES-02');
   await expect(etiquetas.filter({ hasText: 'Pastel · PA-02' })).toHaveCount(1);
   await expect(etiquetas.filter({ hasText: 'Retro · RE-16' })).toHaveCount(1);
   await expect(etiquetas.filter({ hasText: 'Chrome · CH-18' })).toHaveCount(1);
-  for (const nombre of await panel.locator('.cg-card__name').allTextContents()) {
+  for (const nombre of await panel.locator('.cg-grid:not([hidden]) .cg-card__name').allTextContents()) {
     expect(nombre.toLowerCase()).toContain('rojo');
   }
-  const total = await panel.locator('.cg-card').count();
+  const total = await panel.locator('.cg-grid:not([hidden]) .cg-card').count();
   await expect(panel.getByText(`Resultados en todas las gamas (${total})`)).toBeVisible();
   await expect(seccion(page).getByRole('status').filter({ hasText: `${total} colores encontrados en todas las gamas` }))
     .toHaveCount(1);
@@ -977,16 +981,16 @@ test('searching "rojo" lists the reds of several gamas, each labeled with its ga
 test('searching "dorado chrome" leaves only the Chrome golds; codes work with or without a dash', async ({ page }) => {
   await page.goto('/#colores');
   const panel = seccion(page).getByRole('tabpanel');
-  const buscador = panel.getByRole('searchbox');
+  const buscador = buscadorColores(page);
   await buscador.fill('dorado chrome');
-  const etiquetas = panel.locator('.cg-card .cg-code');
+  const etiquetas = panel.locator('.cg-grid:not([hidden]) .cg-card .cg-code');
   await expect(etiquetas.first()).toBeVisible();
   for (const etiqueta of await etiquetas.allTextContents()) expect(etiqueta).toMatch(/^Chrome · CH-\d+$/);
-  for (const nombre of await panel.locator('.cg-card__name').allTextContents()) expect(nombre).toMatch(/^Dorado/);
+  for (const nombre of await panel.locator('.cg-grid:not([hidden]) .cg-card__name').allTextContents()) expect(nombre).toMatch(/^Dorado/);
   await expect(etiquetas.filter({ hasText: 'CH-33' })).toHaveCount(1);
 
   await buscador.fill('ch33');
-  await expect(panel.locator('.cg-card__name')).toHaveText(['Dorado mate']);
+  await expect(panel.locator('.cg-grid:not([hidden]) .cg-card__name')).toHaveText(['Dorado mate']);
   await buscador.fill('rojo pastel');
   await expect(etiquetas).toHaveText(['Pastel · PA-02']);
 });
@@ -994,7 +998,7 @@ test('searching "dorado chrome" leaves only the Chrome golds; codes work with or
 test('adds three colors in a row from the search without losing the text or focus, and × clears it', async ({ page }) => {
   await page.goto('/#colores');
   const panel = seccion(page).getByRole('tabpanel');
-  const buscador = panel.getByRole('searchbox');
+  const buscador = buscadorColores(page);
   await buscador.fill('rojo');
   for (const nombre of ['Rojo (ES-02)', 'Rojo pastel (PA-02)', 'Rojo (CH-18)']) {
     const boton = panel.getByRole('button', { name: `Elegir ${nombre}` });
@@ -1005,7 +1009,7 @@ test('adds three colors in a row from the search without losing the text or focu
   }
   await expect(barraLista(page).getByText('3 colores elegidos')).toBeVisible();
 
-  const limpiar = panel.getByRole('button', { name: 'Borrar búsqueda' });
+  const limpiar = seccion(page).getByRole('button', { name: 'Borrar búsqueda' });
   const box = await limpiar.boundingBox();
   expect(box.width).toBeGreaterThanOrEqual(44);
   expect(box.height).toBeGreaterThanOrEqual(44);
@@ -1015,8 +1019,8 @@ test('adds three colors in a row from the search without losing the text or focu
   await expect(limpiar).toHaveCount(0);
   // Vuelve a la gama activa, sin etiqueta de gama en las tarjetas.
   await expect(panel.getByText('Medidas:')).toBeVisible();
-  await expect(panel.locator('.cg-card')).toHaveCount(17);
-  await expect(panel.locator('.cg-card .cg-code').first()).toHaveText('ES-01');
+  await expect(panel.locator('.cg-grid:not([hidden]) .cg-card')).toHaveCount(17);
+  await expect(panel.locator('.cg-grid:not([hidden]) .cg-card .cg-code').first()).toHaveText('ES-01');
 
   await botonCarrito(page).click();
   await expect(panelLista(page).locator('.cg-row__meta')).toHaveText([
@@ -1028,7 +1032,7 @@ test('Enter adds the only result and announces it; sold-out or ambiguous results
   await mockAgotados(page, ['CH-33']);
   await page.goto('/#colores');
   const panel = seccion(page).getByRole('tabpanel');
-  const buscador = panel.getByRole('searchbox');
+  const buscador = buscadorColores(page);
 
   await buscador.fill('rojo');
   await buscador.press('Enter');
@@ -1286,7 +1290,241 @@ test('on desktop the photo is a sticky panel to the right of the grid', async ({
   await expect(fija).toBeVisible();
   expect(await fija.evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
   const panel = await fija.boundingBox();
-  const grid = await seccion(page).locator('.cg-grid').boundingBox();
+  const grid = await seccion(page).locator('.cg-grid:not([hidden])').boundingBox();
   expect(panel.x).toBeGreaterThanOrEqual(grid.x + grid.width);
   await expect(fija.getByRole('button', { name: 'Cambiar foto' })).toBeVisible();
+});
+
+// ── Celular (TAREA-034): barra de gamas fija, cuadrícula de 3 columnas y "Siguiente gama" ──
+test.describe('mobile color catalog at 390px', () => {
+  test.skip(({ isMobile }) => !isMobile, 'Solo en el proyecto móvil');
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+  });
+
+  const barraGamas = (page) => seccion(page).locator('.cg-toolbar');
+  const grid = (page) => seccion(page).locator('.cg-grid:not([hidden])');
+  const caja = (locator) => locator.evaluate((el) => {
+    const { top, bottom, left, right, width, height } = el.getBoundingClientRect();
+    return { top, bottom, left, right, width, height };
+  });
+  const altoHeader = (page) => page.locator('nav.lp-main-nav').evaluate((el) => el.getBoundingClientRect().height);
+  // Sin #colores: el scroll al hash se reintenta a los 200 ms y desharía el
+  // scroll de la prueba si la máquina va lenta.
+  async function abrirSinHash(page, gama) {
+    await page.goto(`/?gama=${gama}`);
+    await expect(seccion(page).locator('.cg-grid:not([hidden]) .cg-card').first()).toBeAttached();
+  }
+  // El inicio de la cuadrícula se ve debajo de la barra fija, en la mitad de
+  // arriba de la pantalla (normalmente pegado a la barra; Playwright puede
+  // desplazar la página al tocar un chip a medio ver de la fila).
+  async function esperarInicioDelGrid(page) {
+    await expect.poll(async () => {
+      const barra = await caja(barraGamas(page));
+      const inicio = (await caja(grid(page))).top;
+      return inicio >= barra.bottom - 1 && inicio < 844 / 2;
+    }).toBe(true);
+  }
+
+  test('the gama bar stays visible under the header halfway down the Chrome grid', async ({ page }) => {
+    await abrirSinHash(page, 'chrome');
+    await expect(pestana(page, 'Chrome')).toHaveAttribute('aria-selected', 'true');
+    // Una sola fila de pestañas con scroll horizontal.
+    const tops = await seccion(page).getByRole('tab').evaluateAll((tabs) => tabs.map((t) => Math.round(t.getBoundingClientRect().top)));
+    expect(new Set(tops).size).toBe(1);
+
+    await grid(page).evaluate((el) => {
+      const { top, height } = el.getBoundingClientRect();
+      window.scrollBy(0, top + height / 2 - window.innerHeight / 2);
+    });
+    const header = await altoHeader(page);
+    await expect.poll(async () => Math.round((await caja(barraGamas(page))).top)).toBe(Math.round(header));
+    const barra = await caja(barraGamas(page));
+    expect(barra.bottom).toBeLessThan(844);
+    await expect(barraGamas(page)).toHaveClass(/is-pegada/);
+    await expect(pestana(page, 'Chrome')).toBeInViewport({ ratio: 1 });
+    await expect(buscadorColores(page)).toBeInViewport({ ratio: 1 });
+    // El buscador es más bajo que antes pero conserva 44px táctiles.
+    const buscador = await caja(seccion(page).locator('.cg-search'));
+    expect(buscador.height).toBeGreaterThanOrEqual(44);
+    expect(buscador.height).toBeLessThan(48);
+    // La barra va debajo del header (z 50) y de la nieve (z 35).
+    expect(Number(await barraGamas(page).evaluate((el) => getComputedStyle(el).zIndex))).toBe(30);
+  });
+
+  test('tapping the Trendy chip mid-grid shows the start of the Trendy grid', async ({ page }) => {
+    await abrirSinHash(page, 'chrome');
+    await grid(page).evaluate((el) => {
+      const { top, height } = el.getBoundingClientRect();
+      window.scrollBy(0, top + height / 2 - window.innerHeight / 2);
+    });
+    const antes = await page.evaluate(() => window.scrollY);
+
+    await pestana(page, 'Trendy').click();
+    await expect(pestana(page, 'Trendy')).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(() => gamaEnUrl(page)).toBe('trendy');
+    await esperarInicioDelGrid(page);
+    expect(await page.evaluate(() => window.scrollY)).toBeLessThan(antes);
+    await expect(seccion(page).locator('.cg-grid:not([hidden]) .cg-card').first()).toContainText('TR-');
+    // La pestaña activa queda completa a la vista dentro de su fila.
+    const fila = await caja(seccion(page).getByRole('tablist'));
+    const tab = await caja(pestana(page, 'Trendy'));
+    expect(tab.left).toBeGreaterThanOrEqual(fila.left - 1);
+    expect(tab.right).toBeLessThanOrEqual(fila.right + 1);
+  });
+
+  test('"Siguiente gama" at the end of the grid changes the gama and goes back up', async ({ page }) => {
+    await page.goto('/?gama=chrome#colores');
+    const siguiente = seccion(page).getByRole('button', { name: 'Siguiente gama: Trendy · 30' });
+    await siguiente.scrollIntoViewIfNeeded();
+    await expect(siguiente).toBeInViewport();
+    await expect(seccion(page).getByRole('button', { name: 'Gama anterior: Retro' })).toBeVisible();
+    const alto = await caja(siguiente);
+    expect(alto.height).toBeGreaterThanOrEqual(44);
+
+    await siguiente.click();
+    await expect(pestana(page, 'Trendy')).toHaveAttribute('aria-selected', 'true');
+    await expect(pestana(page, 'Trendy')).toBeFocused();
+    await esperarInicioDelGrid(page);
+
+    // Última gama: vuelve a la primera.
+    await pestana(page, 'Hazy').click();
+    const volver = seccion(page).getByRole('button', { name: 'Volver a Estándar' });
+    await volver.scrollIntoViewIfNeeded();
+    await volver.click();
+    await expect(pestana(page, 'Estándar')).toHaveAttribute('aria-selected', 'true');
+    await esperarInicioDelGrid(page);
+    // En la primera gama no hay "Gama anterior"; durante una búsqueda no hay navegación.
+    await expect(seccion(page).getByRole('button', { name: /^Gama anterior/ })).toHaveCount(0);
+    await buscadorColores(page).fill('rojo');
+    await expect(seccion(page).locator('.cg-gama-nav')).toHaveCount(0);
+  });
+
+  test('clearing the search from mid-results goes back to the start of the grid', async ({ page }) => {
+    await abrirSinHash(page, 'retro');
+    await grid(page).evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().bottom - window.innerHeight));
+    await buscadorColores(page).fill('a');
+    // Al escribir, el inicio de los resultados queda a la vista. (Chrome móvil ya
+    // desplaza la página al enfocar el campo, así que no siempre queda pegado a la barra.)
+    await expect.poll(async () => {
+      const barra = await caja(barraGamas(page));
+      const inicio = (await caja(grid(page))).top;
+      return inicio >= barra.bottom - 1 && inicio < 844 * 0.75;
+    }).toBe(true);
+    await grid(page).evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().height / 2));
+    await seccion(page).getByRole('button', { name: 'Borrar búsqueda' }).click();
+    await expect(buscadorColores(page)).toHaveValue('');
+    await expect(buscadorColores(page)).toBeFocused();
+    await esperarInicioDelGrid(page);
+  });
+
+  test('the grid has 3 columns, compact cards and a 44px + area', async ({ page }) => {
+    await page.goto('/?gama=chrome#colores');
+    await expect(seccion(page).locator('.cg-grid:not([hidden]) .cg-card')).toHaveCount(33);
+    const xs = await seccion(page).locator('.cg-grid:not([hidden]) .cg-card').evaluateAll((cards) => cards.slice(0, 4).map((c) => Math.round(c.getBoundingClientRect().left)));
+    expect(new Set(xs.slice(0, 3)).size).toBe(3);
+    expect(xs[3]).toBe(xs[0]);
+
+    const pick = await caja(seccion(page).getByRole('button', { name: 'Elegir Arena (CH-01)' }));
+    expect(pick.width).toBeGreaterThanOrEqual(44);
+    expect(pick.height).toBeGreaterThanOrEqual(44);
+    // Nombre de al menos 12px y en 2 líneas como máximo; código en una línea.
+    const nombre = seccion(page).locator('.cg-grid:not([hidden]) .cg-card__name').first();
+    const estilo = await nombre.evaluate((el) => ({ size: parseFloat(getComputedStyle(el).fontSize), clamp: getComputedStyle(el).webkitLineClamp }));
+    expect(estilo.size).toBeGreaterThanOrEqual(12);
+    expect(estilo.clamp).toBe('2');
+    expect(parseFloat(await seccion(page).locator('.cg-grid:not([hidden]) .cg-card .cg-code').first().evaluate((el) => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(11);
+
+    // Elegir un color no cambia el alto de la tarjeta ("Elegido" va sobre la foto).
+    const tarjeta = seccion(page).locator('.cg-grid:not([hidden]) .cg-card').first();
+    const antes = (await caja(tarjeta)).height;
+    await seccion(page).getByRole('button', { name: 'Elegir Arena (CH-01)' }).click();
+    await expect(tarjeta.locator('.cg-card__badge')).toBeVisible();
+    expect((await caja(tarjeta)).height).toBe(antes);
+    // Las fotos de 3 columnas usan la imagen de 320 px.
+    expect(await tarjeta.locator('img').getAttribute('sizes')).toContain('(min-width: 360px) calc(33vw - 23px)');
+  });
+
+  for (const ancho of [320, 360, 390]) {
+    test(`no horizontal page scroll at ${ancho}px`, async ({ page }) => {
+      await page.setViewportSize({ width: ancho, height: 800 });
+      await page.goto('/?gama=chrome#colores');
+      await expect(seccion(page).locator('.cg-grid:not([hidden]) .cg-card').first()).toBeVisible();
+      await seccion(page).locator('.cg-gama-nav').scrollIntoViewIfNeeded();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho);
+      const xs = await seccion(page).locator('.cg-grid:not([hidden]) .cg-card').evaluateAll((cards) => cards.slice(0, 3).map((c) => Math.round(c.getBoundingClientRect().left)));
+      expect(new Set(xs).size).toBe(ancho < 360 ? 2 : 3);
+    });
+  }
+});
+
+// ── Fotos (TAREA-035): no se vuelven a pedir, precarga y fade-in ──
+test.describe('color photos load once and ahead of time', () => {
+  const fotosPedidas = (page, carpeta) => {
+    const urls = [];
+    page.on('request', (request) => {
+      if (request.url().includes(`/colores/glomex/${carpeta}/`)) urls.push(request.url());
+    });
+    return urls;
+  };
+  const fotosVisibles = (page) => seccion(page).locator('.cg-grid:not([hidden]) .cg-card__photo img');
+
+  test('going back to a visited gama reuses its mounted photos without new requests', async ({ page }) => {
+    await page.goto('/#colores');
+    const primera = fotosVisibles(page).first();
+    await expect.poll(() => primera.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+    await expect(primera).toHaveClass(/is-cargada/);
+    await primera.evaluate((img) => { img.dataset.marca = 'original'; });
+
+    const estandar = fotosPedidas(page, 'estandar');
+    await pestana(page, 'Chrome').click();
+    await expect(fotosVisibles(page).first()).toHaveAttribute('alt', /gama Chrome$/);
+    await pestana(page, 'Estándar').click();
+    // Es el mismo elemento (no se desmontó) y ya está cargado y visible.
+    await expect(fotosVisibles(page).first()).toHaveAttribute('data-marca', 'original');
+    await expect(fotosVisibles(page).first()).toHaveClass(/is-cargada/);
+    expect(estandar).toEqual([]);
+  });
+
+  test('a photo waits on a neutral background and fades in once loaded', async ({ page }) => {
+    await page.goto('/#colores');
+    const boton = seccion(page).locator('.cg-grid:not([hidden]) .cg-card__photo').first();
+    expect(await boton.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(244, 238, 249)');
+    const img = boton.locator('img');
+    await expect(img).toHaveAttribute('decoding', 'async');
+    await expect(img).toHaveClass(/is-cargada/);
+    await expect.poll(() => img.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+  });
+
+  test('focusing a gama chip preloads its card photos before it is opened', async ({ page }) => {
+    await page.goto('/#colores');
+    await expect(fotosVisibles(page).first()).toHaveClass(/is-cargada/);
+    const trendy = fotosPedidas(page, 'trendy');
+    await pestana(page, 'Trendy').focus();
+    // Se piden en lotes pequeños en momentos libres, sin abrir la gama.
+    await expect.poll(() => new Set(trendy).size, { timeout: 15000 }).toBe(30);
+    await expect(pestana(page, 'Trendy')).toHaveAttribute('aria-selected', 'false');
+    // El mismo tamaño que elige la cuadrícula: el srcset de la tarjeta.
+    for (const url of trendy) expect(url).toMatch(/\/colores\/glomex\/trendy\/[a-z0-9-]+(-320)?\.webp$/);
+  });
+
+  test('opening the big photo dialog preloads the 480 photos of the previous and next colors', async ({ page }) => {
+    await page.goto('/#colores');
+    const grandes = [];
+    page.on('request', (request) => {
+      if (/\/colores\/glomex\/estandar\/[a-z0-9-]+\.webp$/.test(request.url()) && !request.url().endsWith('-320.webp')) {
+        grandes.push(new URL(request.url()).pathname);
+      }
+    });
+    // Rosa bebé (ES-04) está entre Naranja (ES-03) y Rosa pink (ES-05).
+    await seccion(page).getByRole('button', { name: 'Ver en grande: Globo Glomex Rosa bebé, gama Estándar' }).click();
+    await expect(page.getByRole('dialog', { name: 'Rosa bebé' })).toBeVisible();
+    await expect.poll(() => grandes.length, { timeout: 15000 }).toBeGreaterThanOrEqual(3);
+    const dialogo = page.getByRole('dialog', { name: 'Rosa bebé' });
+    const anterior = (await dialogo.getByRole('button', { name: /^Anterior: / }).getAttribute('aria-label')).replace('Anterior: ', '');
+    const siguiente = (await dialogo.getByRole('button', { name: /^Siguiente: / }).getAttribute('aria-label')).replace('Siguiente: ', '');
+    const slug = (nombre) => nombre.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, '-');
+    expect(grandes).toContain(`/colores/glomex/estandar/${slug(anterior)}.webp`);
+    expect(grandes).toContain(`/colores/glomex/estandar/${slug(siguiente)}.webp`);
+  });
 });

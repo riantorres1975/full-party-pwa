@@ -7,6 +7,16 @@
   --cg-body: #5b3080;
   --cg-border: #ede0f8;
   --cg-bar-h: 0px;
+  /* Alto real del header público (con la guirnalda de Navidad) y de la barra
+     de gamas; los mide ColoresGlomex.jsx (TAREA-034). */
+  --cg-header-h: 4.5rem;
+  --cg-header-extra: 0px;
+  --cg-toolbar-h: 0px;
+}
+
+/* Al llegar a #colores el título queda debajo del header (incluida la guirnalda). */
+.lp-page-shell #colores.cg-section {
+  scroll-margin-top: calc(var(--cg-header-h) + var(--cg-header-extra) + 0.5rem);
 }
 
 .cg-section :is(a, button, input, select):focus-visible {
@@ -135,7 +145,8 @@
   margin-top: 1rem;
 }
 
-@media (min-width: 480px) {
+/* Celular: 3 columnas desde 360px (TAREA-034). */
+@media (min-width: 360px) {
   .cg-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
@@ -1246,4 +1257,289 @@ html.has-colores-bar .lp-page-shell {
   aspect-ratio: 1 / 1;
   object-fit: cover;
   background: #faf5ff;
+}
+
+/* ── Celular: barra de gamas fija, cuadrícula densa y navegación entre gamas (TAREA-034) ── */
+.cg-toolbar__centinela {
+  height: 1px;
+  margin-bottom: -1px;
+}
+
+/* Escritorio: la barra no es fija; al cambiar de gama desde abajo se sube hasta las pestañas. */
+.cg-toolbar {
+  scroll-margin-top: calc(var(--cg-header-h) + var(--cg-header-extra) + 0.5rem);
+}
+
+.cg-toolbar .cg-search {
+  margin-top: 0.5rem;
+}
+
+/* Conserva el espacio final de "Chrome · " antes del código en la búsqueda. */
+.cg-code__gama {
+  white-space: pre;
+}
+
+.cg-grid,
+.cg-empty {
+  scroll-margin-top: calc(var(--cg-header-h) + var(--cg-header-extra) + 0.75rem);
+}
+
+.cg-gama-nav {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.cg-gama-nav__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 48px;
+  padding: 0.4rem 1rem;
+  border-radius: 0.9rem;
+  border: 2px solid var(--cg-border);
+  background: #fff;
+  color: var(--cg-accent);
+  font-weight: 800;
+  font-size: 0.9rem;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.cg-gama-nav__btn:hover {
+  border-color: #c9a8ec;
+}
+
+.cg-gama-nav__btn--next {
+  flex: 0 1 26rem;
+  border-color: #d9c6ef;
+  background: #f5eeff;
+}
+
+.cg-gama-nav__btn--next:hover {
+  background: #efe3ff;
+}
+
+.cg-gama-nav__btn--prev {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 767px) {
+  .cg-section .lp-section-title {
+    margin-bottom: 1.25rem;
+  }
+
+  /* Barra fija: pestañas en una fila con scroll horizontal + buscador. Fondo
+     opaco (el de la sección) y sombra solo cuando está pegada. z 30: debajo de
+     la nieve (35), la barra de Mi lista (40), tu foto (42) y el header (50).
+     Se pega al borde del header; los focos de la guirnalda (si hay) cuelgan
+     sobre su padding superior, que ya está incluido en --cg-toolbar-h. */
+  .cg-toolbar {
+    position: sticky;
+    top: var(--cg-header-h);
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    margin: 0 -1.25rem;
+    padding: calc(0.35rem + var(--cg-header-extra)) 1.25rem 0.5rem;
+    background: #fdf9ff;
+    transition: box-shadow 0.15s;
+  }
+
+  .cg-toolbar.is-pegada {
+    box-shadow: 0 1px 0 var(--cg-border), 0 8px 16px -8px rgba(45, 13, 90, 0.28);
+  }
+
+  .cg-tabs {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 0.4rem;
+    /* El padding vertical deja ver el anillo de foco (overflow recorta). */
+    margin: -3px -1.25rem;
+    padding: 5px 1.25rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 1.25rem;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .cg-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cg-tab {
+    scroll-snap-align: start;
+    padding: 0 0.85rem;
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+
+  .cg-tab__count {
+    font-size: 0.78rem;
+  }
+
+  .cg-toolbar .cg-search {
+    min-height: 44px;
+    margin-top: 0;
+    padding-left: 0.75rem;
+    border-radius: 0.75rem;
+  }
+
+  /* La × (44px táctiles) se monta sobre el borde: la barra no crece al escribir. */
+  .cg-toolbar .cg-search__clear {
+    margin-block: -2px;
+  }
+
+  /* 16px: iOS no hace zoom al enfocar. */
+  .cg-search input {
+    min-height: 40px;
+  }
+
+  /* Medidas y "Compartir" (solo ícono) arriba de la cuadrícula, fuera de la barra. */
+  .cg-panel__head {
+    margin: 0.5rem 0 0;
+    gap: 0.5rem;
+  }
+
+  .cg-medidas {
+    font-size: 0.85rem;
+  }
+
+  .cg-share {
+    width: 44px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .cg-share__texto {
+    display: none;
+  }
+
+  .cg-foto-acciones {
+    margin-top: 0.25rem;
+  }
+
+  .cg-grid {
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+    scroll-margin-top: calc(var(--cg-header-h) + var(--cg-toolbar-h) + 0.5rem);
+  }
+
+  .cg-empty {
+    scroll-margin-top: calc(var(--cg-header-h) + var(--cg-toolbar-h) + 0.5rem);
+  }
+
+  /* Tarjeta compacta: foto cuadrada, nombre en 2 líneas como máximo y código
+     (con la gama en la búsqueda) en una línea. */
+  .cg-card {
+    border-radius: 0.8rem;
+  }
+
+  .cg-card__photo img {
+    padding: 3px;
+  }
+
+  .cg-card__info {
+    position: relative;
+    flex: 1;
+    gap: 0.05rem;
+    padding: 0.3rem 0.3rem 0.4rem;
+  }
+
+  .cg-card__name {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 0.75rem;
+  }
+
+  /* Al fondo de la tarjeta: los códigos de una fila quedan alineados aunque un nombre ocupe 2 líneas. */
+  .cg-card .cg-code {
+    margin-top: auto;
+    display: flex;
+    justify-content: center;
+    min-width: 0;
+    font-size: 0.6875rem;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+
+  /* Si no cabe, se recorta el nombre de la gama, nunca el código. */
+  .cg-code__gama {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cg-code__codigo {
+    flex-shrink: 0;
+  }
+
+  /* "Elegido" y "Agotado" van sobre la foto: no ocupan alto ni mueven la fila. */
+  .cg-card__badge {
+    bottom: calc(100% + 4px);
+    font-size: 0.65rem;
+  }
+
+  .cg-card__agotado {
+    top: 4px;
+    left: 4px;
+    padding: 0.1rem 0.4rem;
+    font-size: 0.65rem;
+  }
+
+  .cg-card__pick {
+    top: 0;
+    right: 0;
+  }
+
+  .cg-card__pick::before {
+    inset: 8px;
+  }
+
+  .cg-gama-nav__btn--next {
+    flex: 1 1 auto;
+  }
+}
+
+/* Pantallas muy angostas: "Gama anterior" solo con ícono. */
+@media (max-width: 359px) {
+  .cg-gama-nav__prev-texto {
+    display: none;
+  }
+
+  .cg-gama-nav__btn--prev {
+    width: 48px;
+    padding: 0;
+  }
+}
+
+/* ── Fotos (TAREA-035) ── */
+/* Cuadrículas de gamas ya visitadas: siguen montadas pero ocultas. */
+.cg-grid[hidden] {
+  display: none;
+}
+
+/* Fondo neutro mientras la foto carga y fade-in suave al cargar
+   (sin transición con prefers-reduced-motion, regla general de la sección). */
+.cg-card__photo {
+  background: #f4eef9;
+}
+
+.cg-card__photo img {
+  opacity: 0;
+  transition: opacity 0.25s ease-out;
+}
+
+.cg-card__photo img.is-cargada {
+  opacity: 1;
+  background: #fff;
 }

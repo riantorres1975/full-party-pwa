@@ -6,8 +6,10 @@ import {
   codigosDeClaves,
   construirLinkColores,
   construirMensajeColores,
+  desplazamientoCentrado,
   entradasLinkColores,
   filtrarColores,
+  gamaAnterior,
   medidaPorDefecto,
   normalizarTexto,
   ordenarLineas,
@@ -17,6 +19,7 @@ import {
   resolverDetalle,
   resolverGama,
   resolverLineas,
+  siguienteGama,
   siguienteMedida,
   textoCodigosDesconocidos,
   textoResumenLineas,
@@ -353,4 +356,29 @@ test('builds the message with one line per size of the same color, all marked wh
     '• Estándar · Rosa pink (ES-05) — 5" × 1 pza (agotado)',
     '• Estándar · Rosa pink (ES-05) — 18" × cantidad por definir (agotado)',
   ].join('\n'));
+});
+
+test('finds the next and previous gama in catalog order (TAREA-034)', () => {
+  const gamas = [{ slug: 'estandar' }, { slug: 'pastel' }, { slug: 'hazy' }];
+  assert.equal(siguienteGama(gamas, 'estandar').slug, 'pastel');
+  assert.equal(siguienteGama(gamas, 'pastel').slug, 'hazy');
+  assert.equal(siguienteGama(gamas, 'hazy'), null);
+  assert.equal(gamaAnterior(gamas, 'estandar'), null);
+  assert.equal(gamaAnterior(gamas, 'hazy').slug, 'pastel');
+  // Un slug que no existe cuenta como la primera gama, igual que resolverGama.
+  assert.equal(siguienteGama(gamas, 'nada').slug, 'pastel');
+  assert.equal(gamaAnterior(gamas, 'nada'), null);
+  assert.equal(siguienteGama([], 'estandar'), null);
+  assert.equal(gamaAnterior(undefined, 'estandar'), null);
+  assert.equal(siguienteGama(GAMAS_GLOMEX, 'hazy'), null);
+  assert.equal(siguienteGama(GAMAS_GLOMEX, 'estandar').slug, 'pastel');
+});
+
+test('centers a tab in its scrolling row without passing the edges (TAREA-034)', () => {
+  // Fila de 300 px visibles y 600 de contenido.
+  assert.equal(desplazamientoCentrado({ inicio: 0, ancho: 100, anchoVisible: 300, anchoTotal: 600 }), 0);
+  assert.equal(desplazamientoCentrado({ inicio: 250, ancho: 100, anchoVisible: 300, anchoTotal: 600 }), 150);
+  assert.equal(desplazamientoCentrado({ inicio: 520, ancho: 80, anchoVisible: 300, anchoTotal: 600 }), 300);
+  // Sin scroll (todo cabe) siempre 0.
+  assert.equal(desplazamientoCentrado({ inicio: 200, ancho: 80, anchoVisible: 600, anchoTotal: 500 }), 0);
 });

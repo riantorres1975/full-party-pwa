@@ -1,12 +1,13 @@
 const CACHE_PREFIX = 'full-party';
-const CACHE_VERSION = 'v5';
+const CACHE_VERSION = 'v6';
 const APP_CACHE = `${CACHE_PREFIX}-app-${CACHE_VERSION}`;
 const ASSET_CACHE = `${CACHE_PREFIX}-assets-${CACHE_VERSION}`;
 const IMAGE_CACHE = `${CACHE_PREFIX}-images-${CACHE_VERSION}`;
 const APP_SHELL_KEY = '/__full_party_app_shell__';
 const OFFLINE_URL = '/offline.html';
 const MAX_ASSET_CACHE = 80;
-const MAX_IMAGE_CACHE = 150;
+// 144 colores × 2 tamaños + temporada + productos (TAREA-035)
+const MAX_IMAGE_CACHE = 450;
 
 const PRECACHE_ASSETS = [
   OFFLINE_URL,
@@ -133,6 +134,9 @@ function isImageRequest(request) {
 function isImmutableProductImage(request) {
   try {
     const url = new URL(request.url);
+    // Fotos de colores y de temporada: nombres estables que no se sobrescriben
+    // (si una cambia, se publica con otro nombre). Cache-first sin revalidar.
+    if (url.origin === self.location.origin && /^\/(colores|temporada)\//.test(url.pathname)) return true;
     return url.pathname.includes('/storage/v1/object/public/productos-imagenes/');
   } catch {
     return false;

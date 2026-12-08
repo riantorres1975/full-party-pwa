@@ -8,6 +8,7 @@ import { GAMAS_GLOMEX, imagenColor, srcSetColor } from '../../data/coloresGlomex
 import { buildContactWhatsAppUrl } from '../../data/siteContact';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { trackEvent } from '../../utils/analytics';
+import { precargarImagenes } from '../../utils/precargaImagenes';
 import { fetchColoresAgotados } from '../../lib/coloresAgotados';
 import {
   agruparPorGama,
@@ -15,14 +16,17 @@ import {
   claveColor,
   construirLinkColores,
   construirMensajeColores,
+  desplazamientoCentrado,
   entradasLinkColores,
   esCantidadValida,
+  gamaAnterior,
   ordenarLineas,
   parametrosColorEnviado,
   parsearCantidad,
   parsearCodigosColores,
   resolverGama,
   resolverLineas,
+  siguienteGama,
   siguienteMedida,
   textoCodigosDesconocidos,
   textoResumenLineas,
@@ -35,8 +39,25 @@ const PANEL_ID = 'colores-panel';
 const LISTA_ID = 'colores-lista';
 // Miniaturas visibles en el botón de la barra antes del "+N".
 const MAX_MINIATURAS = 3;
-// Ancho real de la tarjeta según las columnas de .cg-grid (ColoresGlomex.css); evita bajar la de 480 en móvil.
-const SIZES_TARJETA = '(min-width: 900px) 190px, (min-width: 540px) calc(25vw - 22px), (min-width: 480px) calc(33vw - 23px), calc(50vw - 29px)';
+// Ancho real de la tarjeta según las columnas de .cg-grid (ColoresGlomex.css):
+// 6 desde 900px, 4 desde 540px, 3 desde 360px y 2 debajo (TAREA-034). Con 3
+// columnas en celular basta la foto de 320 px.
+const SIZES_TARJETA = '(min-width: 900px) 190px, (min-width: 540px) calc(25vw - 22px), (min-width: 360px) calc(33vw - 23px), calc(50vw - 29px)';
+// Celular: barra de gamas y buscador fija (sticky) debajo del header (TAREA-034).
+const MOVIL = '(max-width: 767px)';
+
+const prefiereMenosMovimiento = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+// Con prefers-reduced-motion el scroll es inmediato ('auto' respeta el
+// scroll-behavior de index.css, que en ese caso es auto).
+const comportamientoScroll = () => (prefiereMenosMovimiento() ? 'auto' : 'smooth');
+
+// Fotos de tarjeta de una gama para precargarlas con el mismo srcset y sizes
+// que la cuadrícula: el navegador elige el mismo tamaño (TAREA-035).
+const fotosDeGama = (gama) => gama.colores.map((color) => ({
+  src: imagenColor(gama.slug, color),
+  srcSet: srcSetColor(gama.slug, color),
+  sizes: SIZES_TARJETA,
+}));
 
 // Índice clave → { gama, color } para las miniaturas de la barra.
 const INDICE_COLORES = new Map(
@@ -105,6 +126,11 @@ function ColorDialog({ detalle, lista, elegido, agotado, foto, onToggle, onNavig
   const index = lista.findIndex(({ slug }) => slug === color.slug);
   const anterior = index > 0 ? lista[index - 1] : null;
   const siguiente = index >= 0 && index < lista.length - 1 ? lista[index + 1] : null;
+
+  // Fotos grandes (480) del color anterior y el siguiente, para navegar sin esperas.
+  useEffect(() => {
+    precargarImagenes([siguiente, anterior].filter(Boolean).map((c) => ({ src: imagenColor(gama.slug, c) })), { primero: true });
+  }, [gama.slug, anterior, siguiente]);
 
   // Si el botón con foco quedó desactivado (primero o último), el foco pasa al
   // otro botón de navegación para que no se salga del diálogo.
@@ -480,11 +506,21 @@ export default function ColoresGlomex() {
   const cartRef = useRef(null);
   const stackRef = useRef(null);
   const conteoPrevioRef = useRef(0);
+  // Barra de herramientas fija en celular (TAREA-034).
+  const toolbarRef = useRef(null);
+  const tabsRef = useRef(null);
+  const centinelaRef = useRef(null);
+  const gridRef = useRef(null);
+  const [pegada, setPegada] = useState(false);
+  // Fotos (TAREA-035): claves cuya foto de tarjeta ya cargó y gamas ya visitadas.
+  const fotosListasRef = useRef(new Set());
+  const [altoHeader, setAltoHeader] = useState(0);
   // Color que abrió el diálogo: al cerrar después de navegar, el foco va a la
   // foto del último color visto en lugar de la que lo abrió.
   const abiertoDesdeRef = useRef(null);
   const [propuesta] = useState(leerPropuesta);
   const [gamaActiva, setGamaActiva] = useState(() => gamaInicial(propuesta));
+  const [gamasVisitadas, setGamasVisitadas] = useState(() => new Set([gamaActiva]));
   const [busqueda, setBusqueda] = useState('');
   // Es el mismo arreglo de la propuesta hasta que el cliente modifica la lista.
   const [seleccion, setSeleccion] = useState(propuesta.claves);
@@ -619,6 +655,99 @@ export default function ColoresGlomex() {
     };
   }, [hayBarra]);
 
+  // Alto real del header público: la barra de gamas se pega justo debajo. La
+  // guirnalda de Navidad cuelga por debajo sin cambiar ese alto; se mide aparte
+  // para que sus focos queden sobre el fondo opaco de la barra.
+  useEffect(() => {
+    const section = sectionRef.current;
+    const nav = document.querySelector('.lp-main-nav');
+    if (!section || !nav) return undefined;
+    const medir = () => {
+      // Con el menú móvil abierto el header crece; se ignora hasta que se cierre.
+      const menu = document.getElementById('public-site-mobile-menu');
+      if (menu && !menu.hidden) return;
+      const caja = nav.getBoundingClientRect();
+      const guirnalda = nav.querySelector('.fp-guirnalda');
+      const extra = guirnalda ? Math.max(0, guirnalda.getBoundingClientRect().bottom - caja.bottom) : 0;
+      section.style.setProperty('--cg-header-h', `${Math.round(caja.height)}px`);
+      section.style.setProperty('--cg-header-extra', `${Math.round(extra)}px`);
+      setAltoHeader(Math.round(caja.height));
+    };
+    medir();
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(medir);
+    resize?.observe(nav);
+    // La guirnalda se monta después (lazy) y el menú cambia el atributo hidden.
+    const mutation = typeof MutationObserver === 'undefined' ? null : new MutationObserver(medir);
+    mutation?.observe(nav, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+    return () => {
+      resize?.disconnect();
+      mutation?.disconnect();
+    };
+  }, []);
+
+  // Alto de la barra de gamas, para el scroll-margin del inicio de la cuadrícula.
+  useEffect(() => {
+    const section = sectionRef.current;
+    const toolbar = toolbarRef.current;
+    if (!section || !toolbar) return undefined;
+    const medir = () => section.style.setProperty('--cg-toolbar-h', `${toolbar.offsetHeight}px`);
+    medir();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(medir);
+    observer.observe(toolbar);
+    return () => observer.disconnect();
+  }, []);
+
+  // "Pegada": el centinela (justo arriba de la barra) ya pasó por debajo del
+  // header. Solo cambia la sombra de la barra. Se mide en scroll (con rAF) y no
+  // con IntersectionObserver: un salto largo (link a #colores, "Siguiente gama")
+  // lleva el centinela de abajo a arriba del viewport sin que el observer avise.
+  useEffect(() => {
+    const centinela = centinelaRef.current;
+    if (!centinela) return undefined;
+    let frame = 0;
+    const medir = () => {
+      frame = 0;
+      setPegada(centinela.getBoundingClientRect().top < altoHeader);
+    };
+    const programar = () => {
+      if (!frame) frame = requestAnimationFrame(medir);
+    };
+    medir();
+    window.addEventListener('scroll', programar, { passive: true });
+    window.addEventListener('resize', programar);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', programar);
+      window.removeEventListener('resize', programar);
+    };
+  }, [altoHeader]);
+
+  // Precarga en momentos libres las fotos de la gama siguiente a la activa
+  // (TAREA-035), cuando la sección ya está cerca y sin búsqueda.
+  useEffect(() => {
+    if (!cerca) return;
+    const proxima = siguienteGama(GAMAS_GLOMEX, gamaActiva);
+    if (proxima && !gamasVisitadas.has(proxima.slug)) precargarImagenes(fotosDeGama(proxima));
+  }, [cerca, gamaActiva, gamasVisitadas]);
+
+  // La pestaña activa siempre a la vista dentro de su fila con scroll
+  // horizontal (celular). Se calcula a mano para no mover la página en vertical.
+  useEffect(() => {
+    const fila = tabsRef.current;
+    const tab = tabRefs.current[gamaActiva];
+    if (!fila || !tab || fila.scrollWidth <= fila.clientWidth) return;
+    const left = desplazamientoCentrado({
+      inicio: tab.offsetLeft - fila.offsetLeft,
+      ancho: tab.offsetWidth,
+      anchoVisible: fila.clientWidth,
+      anchoTotal: fila.scrollWidth,
+    });
+    if (Math.abs(fila.scrollLeft - left) < 1) return;
+    if (typeof fila.scrollTo === 'function') fila.scrollTo({ left, behavior: comportamientoScroll() });
+    else fila.scrollLeft = left;
+  }, [gamaActiva]);
+
   useEffect(() => {
     if (detalle) return;
     const ultimo = abiertoDesdeRef.current;
@@ -626,7 +755,9 @@ export default function ColoresGlomex() {
     if (!ultimo) return;
     if (ultimo.navegado) {
       const atributo = ultimo.desdeLista ? 'data-lista-key' : 'data-color-key';
-      sectionRef.current?.querySelector(`[${atributo}="${ultimo.clave}"]`)?.focus();
+      // Puede haber una copia oculta en la cuadrícula de otra gama visitada.
+      [...(sectionRef.current?.querySelectorAll(`[${atributo}="${ultimo.clave}"]`) ?? [])]
+        .find((el) => el.getClientRects().length > 0)?.focus();
     }
     // Si el elemento que abrió el diálogo ya no existe (se quitó ese color de
     // la lista), el foco no se pierde en <body>: va al panel si sigue abierto
@@ -722,22 +853,63 @@ export default function ColoresGlomex() {
 
   const cambiarGama = useCallback((slug, { focus = false } = {}) => {
     setGamaActiva(slug);
-    if (focus) tabRefs.current[slug]?.focus();
+    setGamasVisitadas((prev) => (prev.has(slug) ? prev : new Set(prev).add(slug)));
+    // La fila de pestañas se recorre sola (efecto de gamaActiva): sin scroll al enfocar.
+    if (focus) tabRefs.current[slug]?.focus({ preventScroll: true });
     const url = new URL(window.location.href);
     url.searchParams.set('gama', slug);
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
   }, []);
 
+  // Una foto de tarjeta que ya cargó: sin fade y, si se vuelve a montar, sin lazy.
+  const marcarFotoLista = (clave, img) => {
+    fotosListasRef.current.add(clave);
+    img.classList.add('is-cargada');
+  };
+
+  // Tocar o enfocar un chip adelanta las fotos de esa gama (si ya se visitó,
+  // su cuadrícula sigue montada y no hace falta).
+  const precargarGama = (slug) => {
+    const destino = GAMAS_GLOMEX.find((g) => g.slug === slug);
+    if (destino && !gamasVisitadas.has(slug)) precargarImagenes(fotosDeGama(destino), { primero: true });
+  };
+
+  // Al cambiar de gama o de búsqueda, si el inicio de la cuadrícula quedó
+  // arriba (o debajo de la barra fija), se sube hasta él. En celular queda justo
+  // debajo de la barra (scroll-margin-top en CSS); en escritorio, donde la barra
+  // no es fija, se sube hasta las pestañas. Se espera al siguiente frame para
+  // medir con la cuadrícula ya pintada.
+  const subirAlInicio = useCallback(() => requestAnimationFrame(() => {
+    const grid = gridRef.current;
+    const toolbar = toolbarRef.current;
+    if (!grid || !toolbar) return;
+    const movil = window.matchMedia?.(MOVIL).matches ?? false;
+    // En celular, el borde inferior de la barra fija; en escritorio, el del header.
+    const limite = movil ? toolbar.getBoundingClientRect().bottom : altoHeader;
+    if (grid.getBoundingClientRect().top >= limite) return;
+    (movil ? grid : toolbar).scrollIntoView({ block: 'start', behavior: comportamientoScroll() });
+  }), [altoHeader]);
+
   // Tocar una pestaña durante una búsqueda la borra y muestra esa gama.
   const elegirPestana = (slug, opciones) => {
     setBusqueda('');
     cambiarGama(slug, opciones);
+    subirAlInicio();
+  };
+
+  // "Siguiente gama" / "Gama anterior" al final de la cuadrícula. El foco pasa
+  // a la pestaña (sin mover la página) porque la vista sube hasta allá.
+  const irAGama = (slug) => {
+    cambiarGama(slug);
+    tabRefs.current[slug]?.focus({ preventScroll: true });
+    subirAlInicio();
   };
 
   const limpiarBusqueda = () => {
     setBusqueda('');
     setAnuncioBusqueda('');
-    document.getElementById(BUSCADOR_ID)?.focus();
+    document.getElementById(BUSCADOR_ID)?.focus({ preventScroll: true });
+    subirAlInicio();
   };
 
   // Enter agrega el color si hay exactamente un resultado y no está agotado.
@@ -895,6 +1067,90 @@ export default function ColoresGlomex() {
     });
   };
   const extra = seleccion.length - miniaturas.length;
+  const proximaGama = siguienteGama(GAMAS_GLOMEX, gama.slug);
+  const anteriorGama = gamaAnterior(GAMAS_GLOMEX, gama.slug);
+
+  // Tarjeta de un color. Con `conGama` (búsqueda) dice su gama ("Chrome · CH-33").
+  const renderTarjeta = (g, color, conGama) => {
+    const clave = claveColor(g.slug, color.slug);
+    const elegido = elegidos.has(clave);
+    const agotado = agotados.has(color.codigo);
+    const lista = fotosListasRef.current.has(clave);
+    return (
+      <li key={clave} className={`cg-card${elegido ? ' is-selected' : ''}${agotado ? ' is-agotado' : ''}`}>
+        <button
+          type="button"
+          className="cg-card__photo"
+          data-color-key={clave}
+          // Al tocar o pulsar, la foto grande (480) empieza a bajar antes del clic.
+          onPointerDown={() => precargarImagenes([{ src: imagenColor(g.slug, color) }], { primero: true })}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') precargarImagenes([{ src: imagenColor(g.slug, color) }], { primero: true });
+          }}
+          onClick={() => {
+            abiertoDesdeRef.current = { clave, navegado: false };
+            setDetalle({ gama: g, color });
+          }}
+        >
+          <span className="sr-only">Ver en grande: </span>
+          {cerca ? (
+            <img
+              // Fondo neutro mientras carga y fade-in al cargar (sin fade con
+              // reduced-motion). Una foto que ya cargó se monta sin fade ni lazy.
+              ref={(img) => { if (img?.complete && img.naturalWidth > 0) marcarFotoLista(clave, img); }}
+              className={lista ? 'is-cargada' : undefined}
+              src={imagenColor(g.slug, color)}
+              srcSet={srcSetColor(g.slug, color)}
+              sizes={SIZES_TARJETA}
+              width="480"
+              height="480"
+              loading={lista ? 'eager' : 'lazy'}
+              decoding="async"
+              onLoad={(event) => marcarFotoLista(clave, event.currentTarget)}
+              onError={(event) => marcarFotoLista(clave, event.currentTarget)}
+              alt={`Globo Glomex ${color.nombre}, gama ${g.nombre}`}
+            />
+          ) : (
+            <span className="cg-card__placeholder">
+              <span className="sr-only">{`Globo Glomex ${color.nombre}, gama ${g.nombre}`}</span>
+            </span>
+          )}
+        </button>
+        {agotado && !elegido ? (
+          // Agotado: no se puede agregar. Si ya estaba en la lista
+          // (link de propuesta) se deja el botón para poder quitarlo.
+          <button
+            type="button"
+            className="cg-card__pick"
+            disabled
+            aria-label={`${color.nombre} (${color.codigo}), agotado`}
+          >
+            <Plus size={20} aria-hidden="true" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="cg-card__pick"
+            aria-pressed={elegido}
+            aria-label={`Elegir ${color.nombre} (${color.codigo})`}
+            onClick={() => toggleColor(clave)}
+          >
+            {elegido ? <Check size={20} strokeWidth={3} aria-hidden="true" /> : <Plus size={20} aria-hidden="true" />}
+          </button>
+        )}
+        <div className="cg-card__info">
+          <span className="cg-card__name">{color.nombre}</span>
+          {/* En celular, si no cabe se recorta el nombre de la gama, nunca el código. */}
+          <span className="cg-code">
+            {conGama && <span className="cg-code__gama">{`${g.nombre} · `}</span>}
+            <span className="cg-code__codigo">{color.codigo}</span>
+          </span>
+          {agotado && <span className="cg-card__agotado">Agotado</span>}
+          {elegido && <span className="cg-card__badge" aria-hidden="true"><Check size={12} strokeWidth={3} /> Elegido</span>}
+        </div>
+      </li>
+    );
+  };
 
   return (
     <section id={SECTION_ID} ref={sectionRef} className="cg-section px-5 py-14" aria-labelledby="colores-title">
@@ -907,8 +1163,9 @@ export default function ColoresGlomex() {
           />
         </Reveal>
 
-        <div className="cg-toolbar">
-          <div className={`cg-tabs${buscando ? ' is-buscando' : ''}`} role="tablist" aria-label="Gamas de color">
+        <div ref={centinelaRef} className="cg-toolbar__centinela" aria-hidden="true" />
+        <div ref={toolbarRef} className={`cg-toolbar${pegada ? ' is-pegada' : ''}`}>
+          <div ref={tabsRef} className={`cg-tabs${buscando ? ' is-buscando' : ''}`} role="tablist" aria-label="Gamas de color">
             {GAMAS_GLOMEX.map(({ slug, nombre, colores: delaGama }) => {
               const activa = slug === gamaActiva;
               return (
@@ -924,11 +1181,36 @@ export default function ColoresGlomex() {
                   className="cg-tab"
                   onClick={() => elegirPestana(slug)}
                   onKeyDown={handleTabKeyDown}
+                  onPointerDown={() => precargarGama(slug)}
+                  onFocus={() => precargarGama(slug)}
                 >
                   {nombre}<span className="cg-tab__count"> · {delaGama.length}</span>
                 </button>
               );
             })}
+          </div>
+          <div className="cg-search">
+            <Search size={18} aria-hidden="true" />
+            <label className="sr-only" htmlFor={BUSCADOR_ID}>Buscar cualquier color en todas las gamas</label>
+            <input
+              id={BUSCADOR_ID}
+              type="search"
+              value={busqueda}
+              onChange={(event) => {
+                setBusqueda(event.target.value);
+                setAnuncioBusqueda('');
+                subirAlInicio();
+              }}
+              onKeyDown={handleBuscadorKeyDown}
+              placeholder="Busca un color (rojo, CH-33)"
+              autoComplete="off"
+              enterKeyHint="search"
+            />
+            {busqueda && (
+              <button type="button" className="cg-search__clear" onClick={limpiarBusqueda} aria-label="Borrar búsqueda">
+                <X size={18} aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -945,31 +1227,9 @@ export default function ColoresGlomex() {
             )}
             {/* Durante una búsqueda no hay una gama a la vista que compartir. */}
             {!buscando && (
-              <button type="button" className="cg-share" onClick={compartir}>
-                <Share2 size={17} aria-hidden="true" /> Compartir esta gama
-              </button>
-            )}
-          </div>
-
-          <div className="cg-search">
-            <Search size={18} aria-hidden="true" />
-            <label className="sr-only" htmlFor={BUSCADOR_ID}>Buscar cualquier color en todas las gamas</label>
-            <input
-              id={BUSCADOR_ID}
-              type="search"
-              value={busqueda}
-              onChange={(event) => {
-                setBusqueda(event.target.value);
-                setAnuncioBusqueda('');
-              }}
-              onKeyDown={handleBuscadorKeyDown}
-              placeholder="Busca un color (rojo, CH-33)"
-              autoComplete="off"
-              enterKeyHint="search"
-            />
-            {busqueda && (
-              <button type="button" className="cg-search__clear" onClick={limpiarBusqueda} aria-label="Borrar búsqueda">
-                <X size={18} aria-hidden="true" />
+              // En celular solo se ve el ícono; el nombre accesible es el mismo.
+              <button type="button" className="cg-share" onClick={compartir} aria-label="Compartir esta gama">
+                <Share2 size={17} aria-hidden="true" /> <span className="cg-share__texto">Compartir esta gama</span>
               </button>
             )}
           </div>
@@ -999,78 +1259,58 @@ export default function ColoresGlomex() {
           </p>
           <p className="sr-only" role="status" aria-live="assertive">{anuncioBusqueda}</p>
 
-          {resultados.length > 0 ? (
-            <ul className="cg-grid">
-              {resultados.map(({ gama, color }) => {
-                const clave = claveColor(gama.slug, color.slug);
-                const elegido = elegidos.has(clave);
-                const agotado = agotados.has(color.codigo);
-                return (
-                  <li key={clave} className={`cg-card${elegido ? ' is-selected' : ''}${agotado ? ' is-agotado' : ''}`}>
-                    <button
-                      type="button"
-                      className="cg-card__photo"
-                      data-color-key={clave}
-                      onClick={() => {
-                        abiertoDesdeRef.current = { clave, navegado: false };
-                        setDetalle({ gama, color });
-                      }}
-                    >
-                      <span className="sr-only">Ver en grande: </span>
-                      {cerca ? (
-                        <img
-                          src={imagenColor(gama.slug, color)}
-                          srcSet={srcSetColor(gama.slug, color)}
-                          sizes={SIZES_TARJETA}
-                          width="480"
-                          height="480"
-                          loading="lazy"
-                          decoding="async"
-                          alt={`Globo Glomex ${color.nombre}, gama ${gama.nombre}`}
-                        />
-                      ) : (
-                        <span className="cg-card__placeholder">
-                          <span className="sr-only">{`Globo Glomex ${color.nombre}, gama ${gama.nombre}`}</span>
-                        </span>
-                      )}
-                    </button>
-                    {agotado && !elegido ? (
-                      // Agotado: no se puede agregar. Si ya estaba en la lista
-                      // (link de propuesta) se deja el botón para poder quitarlo.
-                      <button
-                        type="button"
-                        className="cg-card__pick"
-                        disabled
-                        aria-label={`${color.nombre} (${color.codigo}), agotado`}
-                      >
-                        <Plus size={20} aria-hidden="true" />
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="cg-card__pick"
-                        aria-pressed={elegido}
-                        aria-label={`Elegir ${color.nombre} (${color.codigo})`}
-                        onClick={() => toggleColor(clave)}
-                      >
-                        {elegido ? <Check size={20} strokeWidth={3} aria-hidden="true" /> : <Plus size={20} aria-hidden="true" />}
-                      </button>
-                    )}
-                    <div className="cg-card__info">
-                      <span className="cg-card__name">{color.nombre}</span>
-                      {/* En la búsqueda cada tarjeta dice su gama ("Chrome · CH-33"). */}
-                      <span className="cg-code">{buscando ? `${gama.nombre} · ${color.codigo}` : color.codigo}</span>
-                      {agotado && <span className="cg-card__agotado">Agotado</span>}
-                      {elegido && <span className="cg-card__badge" aria-hidden="true"><Check size={12} strokeWidth={3} /> Elegido</span>}
-                    </div>
-                  </li>
-                );
-              })}
+          {/* Búsqueda: resultados de todas las gamas. */}
+          {buscando && (resultados.length > 0 ? (
+            <ul ref={gridRef} className="cg-grid">
+              {resultados.map(({ gama: g, color }) => renderTarjeta(g, color, true))}
             </ul>
           ) : (
-            <div className="cg-empty">
+            <div ref={gridRef} className="cg-empty">
               <p>No encontramos “{busqueda.trim()}” en ninguna gama. Revisa el nombre o pregúntanos por WhatsApp.</p>
             </div>
+          ))}
+          {/* Una cuadrícula por gama visitada: al volver a una gama sus fotos ya
+              están montadas y no se piden de nuevo (TAREA-035). Las demás se ocultan. */}
+          {GAMAS_GLOMEX.filter(({ slug }) => gamasVisitadas.has(slug)).map((g) => {
+            const visible = !buscando && g.slug === gama.slug;
+            return (
+              <ul
+                key={g.slug}
+                ref={visible ? gridRef : undefined}
+                className="cg-grid"
+                data-gama={g.slug}
+                hidden={!visible}
+              >
+                {g.colores.map((color) => renderTarjeta(g, color, false))}
+              </ul>
+            );
+          })}
+
+          {!buscando && (
+            <nav className="cg-gama-nav" aria-label="Otras gamas">
+              {anteriorGama && (
+                <button
+                  type="button"
+                  className="cg-gama-nav__btn cg-gama-nav__btn--prev"
+                  aria-label={`Gama anterior: ${anteriorGama.nombre}`}
+                  onClick={() => irAGama(anteriorGama.slug)}
+                >
+                  <ChevronLeft size={20} aria-hidden="true" /> <span className="cg-gama-nav__prev-texto">Gama anterior</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="cg-gama-nav__btn cg-gama-nav__btn--next"
+                onClick={() => irAGama((proximaGama ?? GAMAS_GLOMEX[0]).slug)}
+              >
+                {proximaGama ? (
+                  <span>Siguiente gama: <strong>{proximaGama.nombre}</strong> · {proximaGama.colores.length}</span>
+                ) : (
+                  <span>Volver a <strong>{GAMAS_GLOMEX[0].nombre}</strong></span>
+                )}
+                {proximaGama ? <ChevronRight size={20} aria-hidden="true" /> : <ChevronUp size={20} aria-hidden="true" />}
+              </button>
+            </nav>
           )}
 
           <p className="cg-note">

@@ -304,3 +304,36 @@ export function textoCodigosDesconocidos(desconocidos) {
   const resto = lista.length - MAX_DESCONOCIDOS_VISIBLES;
   return `${encabezado}: ${visibles}${resto > 0 ? ` y ${resto} más` : ''}`;
 }
+
+/** Posición de una gama; un slug que no existe cuenta como la primera (igual que `resolverGama`). */
+function indiceGama(gamas, slug) {
+  return Math.max(0, (gamas ?? []).findIndex((gama) => gama.slug === slug));
+}
+
+/**
+ * Gama que sigue a la del slug en el orden del catálogo; null si es la última
+ * (el botón del final ofrece entonces volver a la primera).
+ */
+export function siguienteGama(gamas, slug) {
+  const lista = gamas ?? [];
+  return lista[indiceGama(lista, slug) + 1] ?? null;
+}
+
+/** Gama anterior a la del slug; null si es la primera. */
+export function gamaAnterior(gamas, slug) {
+  const lista = gamas ?? [];
+  const indice = indiceGama(lista, slug);
+  return indice > 0 ? lista[indice - 1] : null;
+}
+
+/**
+ * Desplazamiento horizontal que centra una pestaña en su fila con scroll,
+ * sin pasarse de los límites. Todo en px.
+ * @param {{ inicio: number, ancho: number, anchoVisible: number, anchoTotal: number }} medidas
+ *   inicio = offsetLeft de la pestaña; anchoTotal = scrollWidth de la fila
+ */
+export function desplazamientoCentrado({ inicio, ancho, anchoVisible, anchoTotal }) {
+  const maximo = Math.max(0, anchoTotal - anchoVisible);
+  const centrado = inicio - (anchoVisible - ancho) / 2;
+  return Math.round(Math.min(maximo, Math.max(0, centrado)));
+}

@@ -39,6 +39,8 @@ Registro de tareas asignadas, decisiones y aprobaciones del dueño. Formato: ver
 | TAREA-031 | Temporada navideña: sección escaparate con imágenes rotando, nieve, gorro en el logo y animaciones; activa del 15 nov al 6 ene | Frontend Público (c) | integrado, pendiente de commit |
 | TAREA-032 | Revisión UI/UX de temporada navideña y buscador global | UI/UX | completada; ajustes rápidos aplicados por el Tech Lead |
 | TAREA-033 | Texto del hero: "haz tu pedido en línea" → pedir por WhatsApp (depende del flag) | Frontend Público | en producción |
+| TAREA-034 | Colores en celular: barra fija de gamas y buscador, grid de 3 columnas, "Siguiente gama" | Frontend Público | listo, sin subir (222 unit, E2E 157 ok) |
+| TAREA-035 | Carga de imágenes: Cache-Control 30 días en /colores y /temporada (antes max-age=0), SW cache-first para esas rutas, MAX_IMAGE_CACHE 150→450, CACHE_VERSION v6 (Lead); precarga, fade-in y sin desmontar fotos (Frontend Público) | Lead + Frontend Público | listo, sin subir (222 unit, E2E 157 ok) |
 
 ## Registro
 
